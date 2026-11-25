@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 abstract final class RentFlowPalette {
   static const accent = Color(0xFF155FC0);
   static const accentBright = Color(0xFF3687FF);
+  static const deepBlueOnLightImage = Color(0xFF07182C);
 
   static const darkBackground = Color(0xFF050B14);
   static const darkPanel = Color(0xFF07111F);
@@ -19,6 +20,7 @@ abstract final class RentFlowPalette {
   static const lightBorder = Color(0xFFE2E8F0);
   static const lightText = Color(0xFF14263C);
   static const lightMuted = Color(0xFF62748A);
+  static const lightError = Color(0xFFB42336);
 }
 
 abstract final class RentFlowTypography {
@@ -79,6 +81,11 @@ class AppTheme {
           onPrimary: Colors.white,
           surface: RentFlowPalette.lightPanel,
           onSurface: RentFlowPalette.lightText,
+          onSurfaceVariant: RentFlowPalette.lightMuted,
+          surfaceContainerHighest: RentFlowPalette.lightInput,
+          outline: RentFlowPalette.lightBorder,
+          outlineVariant: RentFlowPalette.lightBorder,
+          error: RentFlowPalette.lightError,
         ),
     scaffoldBackgroundColor: RentFlowPalette.lightBackground,
   );
@@ -95,6 +102,10 @@ class AppTheme {
           onPrimary: RentFlowPalette.darkBackground,
           surface: RentFlowPalette.darkPanel,
           onSurface: RentFlowPalette.darkText,
+          onSurfaceVariant: RentFlowPalette.darkMuted,
+          surfaceContainerHighest: RentFlowPalette.darkInput,
+          outline: RentFlowPalette.darkBorder,
+          outlineVariant: RentFlowPalette.darkBorder,
         ),
     scaffoldBackgroundColor: RentFlowPalette.darkBackground,
   );

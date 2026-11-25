@@ -1,0 +1,26 @@
+abstract final class AppRoutes {
+  static const login = '/login';
+  static const ownerDashboard = '/owner/dashboard';
+  static const houses = '/owner/houses';
+  static const houseDetails = '/owner/houses/detail';
+  static const rooms = '/owner/rooms';
+  static const roomDetails = '/owner/rooms/detail';
+  static const roomAdd = '/owner/rooms/add';
+  static const roomEdit = '/owner/rooms/edit';
+  static const roomStatus = '/owner/rooms/status';
+  static const services = '/owner/services';
+  static const serviceAdd = '/owner/services/add';
+  static const serviceScope = '/owner/services/scope';
+  static const serviceComplete = '/owner/services/complete';
+  static const serviceDetails = '/owner/services/detail';
+  static const serviceEdit = '/owner/services/edit';
+  static const tenants = '/owner/tenants';
+  static const contracts = '/owner/contracts';
+  static const bills = '/owner/bills';
+  static const revenue = '/owner/revenue';
+  static const maintenance = '/owner/maintenance';
+  static const notifications = '/owner/notifications';
+  static const profile = '/owner/profile';
+  static const tasks = '/owner/tasks';
+  static const more = '/owner/more';
+}

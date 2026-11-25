@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_theme.dart';
 
-/// RentFlow's geometric RF mark, drawn in code so it stays crisp at small sizes.
+/// RentFlow logo lockup using the supplied brand mark and a theme-aware wordmark.
 class RentFlowLogo extends StatelessWidget {
   const RentFlowLogo({
-    this.size = 42,
+    this.size = 56,
     this.showWordmark = true,
     this.lightOnDark = true,
     super.key,
@@ -17,14 +17,27 @@ class RentFlowLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wordmarkColor = lightOnDark ? Colors.white : const Color(0xFF07182C);
+    final rentColor = lightOnDark
+        ? Colors.white
+        : RentFlowPalette.lightText;
+    final flowColor = lightOnDark
+        ? const Color(0xFF3CD7C0)
+        : RentFlowPalette.accent;
     final wordmarkRole = Theme.of(context).textTheme.titleMedium;
+    final mark = Image.asset(
+      'assets/images/rentflow_logo.png',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      excludeFromSemantics: true,
+    );
     final wordmarkStyle = wordmarkRole?.copyWith(
       fontFamily: RentFlowTypography.display,
-      color: wordmarkColor,
-      fontSize: 17,
+      fontSize: 20,
       fontWeight: FontWeight.w700,
-      letterSpacing: -0.35,
+      letterSpacing: -0.4,
+      height: 1.05,
     );
 
     return Semantics(
@@ -33,80 +46,29 @@ class RentFlowLogo extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox.square(
-            dimension: size,
-            child: Stack(
-              alignment: Alignment.bottomCenter,
-              children: [
-                CustomPaint(
-                  size: Size.square(size),
-                  painter: _RentFlowRoofPainter(
-                    roofColor: RentFlowPalette.accentBright,
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(bottom: size * .035),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'RF',
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        fontFamily: RentFlowTypography.display,
-                        fontSize: size * .59,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -size * .075,
-                        height: 1,
-                        color: wordmarkColor,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          mark,
           if (showWordmark) ...[
-            const SizedBox(width: 10),
-            Text(
-              'RentFlow',
+            const SizedBox(width: 4),
+            Text.rich(
+              TextSpan(
+                style: wordmarkStyle,
+                children: [
+                  TextSpan(
+                    text: 'Rent',
+                    style: TextStyle(color: rentColor),
+                  ),
+                  TextSpan(
+                    text: 'Flow',
+                    style: TextStyle(color: flowColor),
+                  ),
+                ],
+              ),
               textScaler: TextScaler.noScaling,
-              style: wordmarkStyle,
+              semanticsLabel: 'RentFlow',
             ),
           ],
         ],
       ),
     );
-  }
-}
-
-class _RentFlowRoofPainter extends CustomPainter {
-  const _RentFlowRoofPainter({required this.roofColor});
-
-  final Color roofColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 40;
-    canvas.save();
-    canvas.scale(scale, scale);
-
-    final roofPaint = Paint()
-      ..color = roofColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
-    final roof = Path()
-      ..moveTo(4.5, 13.8)
-      ..lineTo(20, 4.8)
-      ..lineTo(35.5, 13.8);
-    canvas.drawPath(roof, roofPaint);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _RentFlowRoofPainter oldDelegate) {
-    return oldDelegate.roofColor != roofColor;
   }
 }

@@ -23,6 +23,12 @@ colors:
   light-error: "#B42336"
   white-text: "#FFFFFF"
   night-toggle: "#091728B3"
+  room-ground: "#080F1C"
+  room-surface: "#101B2D"
+  room-primary: "#2878F0"
+  room-cyan: "#16C7C2"
+  room-border: "#26364D"
+  room-secondary: "#94A3B8"
 typography:
   display:
     fontFamily: "RentFlowDisplay"
@@ -105,7 +111,7 @@ components:
 
 The login screen pairs a quiet apartment-at-night photograph and warm window light with a restrained navy form surface. The screen starts in dark mode; a deliberate theme control exposes the supported light palette. The user-pinned direction is: “Dark Premium. Modern Real Estate SaaS. Giao diện Flutter Mobile. Bám sát bố cục hình tham chiếu thứ hai. Sang trọng, tối giản, hiện đại.”
 
-The photo and compact custom-painted RF roofline mark establish RentFlow; the form stays the clearest, most legible part of the screen. The RF roofline mark is RentFlow's first-party brand mark, drawn in Flutter code rather than borrowed from an icon package. The supplied Vietnamese supporting line remains “Quản lý nhà trọ của bạn dễ dàng hơn.”
+The photo and supplied RentFlow roof mark establish the brand; the form stays the clearest, most legible part of the screen. `RentFlowLogo` uses the user's `assets/images/rentflow_logo.png` mark and renders the white/cyan wordmark in Flutter. The supplied Vietnamese supporting line remains “Quản lý nhà trọ của bạn dễ dàng hơn.”
 
 **Key Characteristics:**
 - Night facade, warm residential light, and a deep navy overlapping panel.
@@ -124,7 +130,7 @@ The blue family carries action and focus; the night palette is the default, with
 - **Light surfaces and type:** `light-ground`, `light-panel`, and `light-input` retain the same hierarchy in light mode, with `light-border`, `light-text`, and `light-muted` for boundaries and copy.
 - **Legibility and validation:** `night-scrim` darkens the photograph; `night-error` and `light-error` identify invalid fields.
 
-**The Single Blue Rule.** Keep blue tied to interactive meaning; do not add a second decorative accent.
+**The Single Blue Rule.** On authentication screens, keep blue tied to interactive meaning; do not add a second decorative accent.
 
 ## Typography
 
@@ -166,10 +172,68 @@ The panel has a 32 px top radius. Inputs and the primary action use 15 px corner
 - The 54 px primary action uses a left-to-right blue gradient, white platform-role text, and a forward arrow.
 
 ### Provider options and service state
-- Google and phone options remain visible with the exact status “Chưa cấu hình” and are disabled. No Google, phone, email/password, or recovery provider is connected: the repository has no auth repository, Firebase package, or configured provider. Validated sign-in and registration submissions show that authentication is unavailable; recovery also reports the missing service.
+- Google and phone options remain visible with the exact status “Chưa cấu hình” and are disabled. The only working sign-in is the local `MockAuthRepository` demo account; Google, phone, production authentication, and recovery are not connected. Registration and recovery report their unavailable service state.
 
 ### Platform behavior
 - Android uses Material controls; iOS uses Cupertino controls for the theme switch, tabs, fields, and actions. `Checkbox.adaptive` follows the platform. The screen honors safe areas, keyboard insets, and user text scaling.
+
+## Owner room inventory and details
+
+The room list and room detail are Operate surfaces: keep the provided mobile
+reference's dense, scan-friendly layout, dark navy surfaces, restrained borders,
+blue actions, and teal occupancy state. The room-specific tokens are
+`room-ground`, `room-surface`, `room-primary`, `room-cyan`, `room-border`, and
+`room-secondary`; the existing shared owner bottom navigation remains the
+navigation control for the list.
+
+The list's search covers room code and tenant name. Property and occupancy
+filters are explicit, while occupancy, expiring-contract, and open-repair
+counts are derived from the room repository rather than from UI constants.
+The detail view resolves property, tenant, contract, invoice, reading, and
+repair records by their foreign-key IDs. Editing and quick-create actions write
+to the same in-memory mock repository used by both room screens.
+
+`assets/images/room_sample.png` is a local crop of the bedroom photograph in
+the user-supplied room-screen reference. It is sample display media, not a
+property-specific customer photograph. The demo currently has one supplied
+room photograph, so the detail gallery truthfully shows `1/1`; zoom is
+available and the previous/next controls remain disabled until more images are
+provided.
+
+## Owner dashboard
+
+The owner home is a fixed Dark Premium surface, including when Login is set to
+light mode. A night apartment image reused from the existing RentFlow login
+artwork sits behind the greeting; the supplied `assets/images/rentflow_logo.png`
+mark and white/cyan wordmark anchor the header. Four compact portfolio metrics
+lead into the monthly revenue card, open work queue, management shortcuts, and
+the persistent five-destination navigation. Cards use shared navy surfaces
+and fine borders, blue for actions, teal for positive occupancy, and semantic
+red, amber, and blue for task states.
+
+Dashboard counts and the 45,000,000 đ monthly revenue come from the local
+`MockOwnerDashboardRepository`. The 12.5% growth and line chart are explicitly
+illustrative. Total revenue is shown as “Chưa tổng hợp” because no source value
+was supplied. The apartment photo and brand mark are local raster assets; no
+new dashboard imagery is introduced.
+
+## Owner service management
+
+The service list follows the supplied four-screen mobile reference: compact
+RentFlow header, name search and billing filter, three status tabs, and readable
+service rows with a distinct icon, fee basis, rate, status, and action menu.
+Creation uses a three-step indicator and one mutually-exclusive scope at a time:
+all owner properties, selected properties, or selected rooms. The room picker
+expands the existing property records and lets Owners select multiple rooms.
+Details show the current scope, applied room count, and mock invoice count.
+
+Service screens use the shared theme in both light and dark modes. Navy
+surfaces, blue actions, teal active state, and the existing RentFlow logo carry
+the established visual system. The Owner navigation reuses the reference's
+service slot; invoices remain available in “Thêm”. Search, status tabs, fee
+filters, creation, editing, scope selection, and pause/restore update only the
+local mock repository. They do not calculate charges or change historical
+invoices.
 
 ## Do's and Don'ts
 

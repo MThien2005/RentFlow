@@ -1,0 +1,164 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rentflow/app/theme/app_theme.dart';
+import 'package:rentflow/app/theme/app_theme_cubit.dart';
+import 'package:rentflow/features/auth/data/repositories/mock_auth_repository.dart';
+import 'package:rentflow/features/auth/domain/usecases/sign_in_with_credentials.dart';
+import 'package:rentflow/features/auth/domain/usecases/sign_out.dart';
+import 'package:rentflow/features/auth/presentation/bloc/auth_cubit.dart';
+import 'package:rentflow/features/auth/presentation/pages/login_page.dart';
+import 'package:rentflow/main.dart';
+
+void main() {
+  testWidgets('login exposes unavailable paths and theme-aware labels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ghi nhớ đăng nhập'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Quên mật khẩu?'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Chưa khả dụng'),
+      ),
+      findsNWidgets(2),
+    );
+    expect(find.text('Email hoặc tài khoản'), findsOneWidget);
+    expect(find.text('Mật khẩu'), findsOneWidget);
+    expect(find.text('Chào mừng!'), findsOneWidget);
+    expect(_heroImage('assets/images/rentflow_login_hero.png'), findsOneWidget);
+    expect(
+      find.text('Dùng tài khoản demo'),
+      kDebugMode ? findsOneWidget : findsNothing,
+    );
+
+    await tester.tap(find.byTooltip('Chuyển sang giao diện sáng'));
+    await tester.pumpAndSettle();
+
+    final welcome = tester.widget<Text>(find.text('Chào mừng!'));
+    expect(welcome.style?.color, const Color(0xFF0F172A));
+    expect(welcome.style?.shadows, isNull);
+    expect(
+      _heroImage('assets/images/rentflow_login_hero_day.png'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('small iOS screen keeps large-text login usable', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final repository = MockAuthRepository();
+    final authCubit = AuthCubit(
+      signIn: SignInWithCredentials(repository),
+      signOut: SignOut(repository),
+    );
+    addTearDown(authCubit.close);
+
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<AuthCubit>.value(value: authCubit),
+          BlocProvider(create: (_) => AppThemeCubit()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
+          home: const LoginPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chào mừng!'), findsNothing);
+    expect(find.text('Đăng nhập'), findsWidgets);
+    expect(find.text('Đăng ký'), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+  });
+
+  testWidgets('shows validation, loading, auth error, and successful sign-in', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final submit = find.text('Đăng nhập').last;
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Vui lòng nhập email, số điện thoại hoặc tài khoản.'),
+      findsOneWidget,
+    );
+    expect(find.text('Vui lòng nhập mật khẩu.'), findsOneWidget);
+
+    final identity = find.byType(TextFormField).first;
+    final password = find.byType(TextFormField).last;
+    await tester.enterText(identity, 'admin123');
+    await tester.enterText(password, 'wrong123');
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pump();
+    expect(find.text('Đang đăng nhập'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Sai tài khoản hoặc mật khẩu. Vui lòng thử lại.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(identity, 'admin123');
+    await tester.enterText(password, 'admin123');
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pump();
+    expect(find.text('Đang đăng nhập'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chủ sở hữu!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Finder _heroImage(String assetPath) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Image &&
+      widget.image is AssetImage &&
+      (widget.image as AssetImage).assetName == assetPath,
+);

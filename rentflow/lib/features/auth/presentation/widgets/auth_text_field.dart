@@ -6,6 +6,7 @@ import '../../../../app/theme/app_theme.dart';
 class AuthTextField extends StatefulWidget {
   const AuthTextField({
     required this.controller,
+    required this.label,
     required this.hint,
     required this.icon,
     required this.isDark,
@@ -22,6 +23,7 @@ class AuthTextField extends StatefulWidget {
   });
 
   final TextEditingController controller;
+  final String label;
   final String hint;
   final IconData icon;
   final bool isDark;
@@ -77,10 +79,17 @@ class _AuthTextFieldState extends State<AuthTextField> {
         },
         child: FormField<String>(
           initialValue: widget.controller.text,
-          validator: widget.validator,
+          validator: (value) => widget.validator?.call(widget.controller.text),
           builder: (field) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                widget.label,
+                style: RentFlowTypography.supporting(
+                  context,
+                ).copyWith(color: textColor, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 5),
               Container(
                 constraints: const BoxConstraints(minHeight: 55),
                 decoration: BoxDecoration(
@@ -179,6 +188,11 @@ class _AuthTextFieldState extends State<AuthTextField> {
       style: RentFlowTypography.body(context).copyWith(color: textColor),
       cursorColor: RentFlowPalette.accent,
       decoration: InputDecoration(
+        labelText: widget.label,
+        labelStyle: RentFlowTypography.supporting(
+          context,
+        ).copyWith(color: textColor, fontWeight: FontWeight.w600),
+        floatingLabelBehavior: FloatingLabelBehavior.always,
         hintText: widget.hint,
         hintStyle: RentFlowTypography.supporting(
           context,

@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../app/theme/app_theme_cubit.dart';
+import '../bloc/auth_cubit.dart';
+import '../bloc/auth_state.dart';
 import '../widgets/login_form.dart';
 import '../widgets/rentflow_logo.dart';
 
@@ -19,104 +22,135 @@ class LoginPage extends StatelessWidget {
         : RentFlowPalette.lightPanel;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: panelColor,
-        systemNavigationBarIconBrightness: isDark
-            ? Brightness.light
-            : Brightness.dark,
-      ),
-      child: Scaffold(
-        backgroundColor: panelColor,
-        resizeToAvoidBottomInset: true,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final height = constraints.maxHeight;
-            final topInset = MediaQuery.paddingOf(context).top;
-            final textScale = MediaQuery.textScalerOf(context).scale(1);
-            final textScaleRelief = ((textScale - 1).clamp(0.0, 1.0) * .08)
-                .toDouble();
-            final panelTopFactor = (.36 + textScaleRelief)
-                .clamp(.36, .44)
-                .toDouble();
-            final panelTop = height * (keyboardVisible ? .15 : panelTopFactor);
-            final heroHeight = height * (keyboardVisible ? .24 : .49);
+    return BlocConsumer<AuthCubit, AuthState>(
+      listener: (context, state) {
+        if (state is AuthAuthenticated) {
+          Navigator.of(
+            context,
+          ).pushNamedAndRemoveUntil(AppRoutes.ownerDashboard, (_) => false);
+        } else if (state is AuthUnauthenticated && state.errorMessage != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                backgroundColor: const Color(0xFF8E2635),
+                content: Text(state.errorMessage!),
+              ),
+            );
+        }
+      },
+      builder: (context, authState) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: panelColor,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+        ),
+        child: Scaffold(
+          backgroundColor: panelColor,
+          resizeToAvoidBottomInset: true,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final height = constraints.maxHeight;
+              final topInset = MediaQuery.paddingOf(context).top;
+              final textScale = MediaQuery.textScalerOf(context).scale(1);
+              final compactHero = textScale >= 1.3 || height < 720;
+              final panelTopFactor = keyboardVisible
+                  ? .14
+                  : compactHero
+                  ? .31
+                  : .36;
+              final heroHeightFactor = keyboardVisible
+                  ? .22
+                  : compactHero
+                  ? .36
+                  : .43;
+              final panelTop = height * panelTopFactor;
+              final heroHeight = height * heroHeightFactor;
 
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: heroHeight,
-                  child: _HeroArtwork(isDark: isDark),
-                ),
-                if (!keyboardVisible) ...[
+              return Stack(
+                fit: StackFit.expand,
+                children: [
                   Positioned(
-                    top: topInset + 15,
-                    left: 24,
-                    child: RentFlowLogo(size: 42, lightOnDark: isDark),
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: heroHeight,
+                    child: _HeroArtwork(isDark: isDark),
                   ),
-                  Positioned(
-                    top: topInset + 9,
-                    right: 18,
-                    child: const _ThemeToggle(),
-                  ),
-                  Positioned(
-                    top: topInset + 70,
-                    // Keep the welcome title against the open sky portion of
-                    // the daytime photo instead of the busy apartment facade.
-                    left: 25,
-                    right: 25,
-                    child: _WelcomeHeading(isDark: isDark),
-                  ),
-                ],
-                Positioned(
-                  top: panelTop,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: panelColor,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(32),
-                      ),
-                      border: Border(
-                        top: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF223247)
-                              : const Color(0xFFE6EBF2),
+                  if (!keyboardVisible) ...[
+                    Positioned(
+                      top: topInset + 15,
+                      left: 24,
+                      child: RentFlowLogo(size: 56, lightOnDark: isDark),
+                    ),
+                    Positioned(
+                      top: topInset + 9,
+                      right: 18,
+                      child: const _ThemeToggle(),
+                    ),
+                    if (!compactHero)
+                      Positioned(
+                        top: topInset + 83,
+                        left: 25,
+                        right: 25,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _WelcomeHeading(isDark: isDark),
                         ),
                       ),
-                    ),
-                    child: SafeArea(
-                      top: false,
-                      child: SingleChildScrollView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(23, 16, 23, 8),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 470),
-                            child: LoginForm(
-                              isDark: isDark,
-                              onAuthIntent: (intent) =>
-                                  _showAuthUnavailable(context, intent),
+                  ],
+                  Positioned(
+                    top: panelTop,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: panelColor,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(32),
+                        ),
+                        border: Border(
+                          top: BorderSide(
+                            color: isDark
+                                ? const Color(0xFF223247)
+                                : const Color(0xFFE6EBF2),
+                          ),
+                        ),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: SingleChildScrollView(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: const EdgeInsets.fromLTRB(23, 16, 23, 8),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 470),
+                              child: LoginForm(
+                                isDark: isDark,
+                                isSubmitting: authState is AuthLoading,
+                                onSignIn: (username, password) => context
+                                    .read<AuthCubit>()
+                                    .signIn(username, password),
+                                onAuthIntent: (intent) =>
+                                    _showAuthUnavailable(context, intent),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -124,15 +158,9 @@ class LoginPage extends StatelessWidget {
 
   void _showAuthUnavailable(BuildContext context, AuthIntent intent) {
     final message = switch (intent) {
-      AuthIntent.signIn =>
-        'Đăng nhập chưa khả dụng: dự án chưa kết nối dịch vụ xác thực.',
-      AuthIntent.signUp =>
-        'Đăng ký chưa khả dụng: dự án chưa kết nối dịch vụ xác thực.',
       AuthIntent.google => 'Google Sign-In chưa được cấu hình trong dự án.',
       AuthIntent.phone =>
         'Đăng nhập bằng số điện thoại chưa được cấu hình trong dự án.',
-      AuthIntent.resetPassword =>
-        'Đặt lại mật khẩu chưa khả dụng vì dịch vụ xác thực chưa được kết nối.',
     };
     final isDark = Theme.of(context).brightness == Brightness.dark;
     ScaffoldMessenger.of(context)
@@ -193,12 +221,12 @@ class _HeroArtwork extends StatelessWidget {
                       panel.withValues(alpha: .97),
                     ]
                   : [
-                      const Color(0xFFF5F7FA).withValues(alpha: .02),
-                      const Color(0xFFF5F7FA).withValues(alpha: .07),
-                      const Color(0xFFF5F7FA).withValues(alpha: .18),
+                      Colors.transparent,
+                      Colors.transparent,
+                      const Color(0xFFF5F7FA).withValues(alpha: .12),
                       panel.withValues(alpha: .98),
                     ],
-              stops: const [0, .34, .72, 1],
+              stops: isDark ? const [0, .34, .72, 1] : const [0, .62, .86, 1],
             ),
           ),
         ),
@@ -215,19 +243,41 @@ class _WelcomeHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = Theme.of(context).textTheme.headlineMedium;
-    const title = 'Chào mừng!';
-    final baseStyle = role?.copyWith(
+    final style = role?.copyWith(
       fontFamily: RentFlowTypography.display,
-      fontSize: 31,
       height: 1.15,
       fontWeight: FontWeight.w800,
-      letterSpacing: -.7,
     );
 
-    return Text(
-      title,
-      style: baseStyle?.copyWith(
-        color: isDark ? Colors.white : const Color(0xFF07182C),
+    return DecoratedBox(
+      decoration: isDark
+          ? const BoxDecoration()
+          : BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Colors.white.withValues(alpha: .72),
+                  Colors.white.withValues(alpha: .42),
+                  Colors.transparent,
+                ],
+                stops: const [0, .68, 1],
+              ),
+            ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 3, 38, 3),
+        child: Semantics(
+          header: true,
+          child: Text(
+            'Chào mừng!',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+        ),
       ),
     );
   }

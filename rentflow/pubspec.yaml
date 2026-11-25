@@ -70,6 +70,8 @@ flutter:
   assets:
     - assets/images/rentflow_login_hero.png
     - assets/images/rentflow_login_hero_day.png
+    - assets/images/rentflow_logo.png
+    - assets/images/room_sample.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
