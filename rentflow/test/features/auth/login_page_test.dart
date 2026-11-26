@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rentflow/app/theme/app_theme.dart';
 import 'package:rentflow/app/theme/app_theme_cubit.dart';
 import 'package:rentflow/features/auth/data/repositories/mock_auth_repository.dart';
+import 'package:rentflow/features/auth/domain/entities/auth_user.dart';
+import 'package:rentflow/features/auth/domain/repositories/auth_repository.dart';
 import 'package:rentflow/features/auth/domain/usecases/sign_in_with_credentials.dart';
 import 'package:rentflow/features/auth/domain/usecases/sign_out.dart';
 import 'package:rentflow/features/auth/presentation/bloc/auth_cubit.dart';
@@ -13,6 +15,28 @@ import 'package:rentflow/features/auth/presentation/pages/login_page.dart';
 import 'package:rentflow/main.dart';
 
 void main() {
+  test('demo credentials must match the selected role', () async {
+    final repository = MockAuthRepository();
+    await expectLater(
+      repository.signIn(
+        username: 'admin123',
+        password: 'admin123',
+        role: UserRole.tenant,
+      ),
+      throwsA(isA<AuthFailure>()),
+    );
+    expect(repository.currentUser, isNull);
+    await expectLater(
+      repository.signIn(
+        username: 'tenant123',
+        password: 'tenant123',
+        role: UserRole.owner,
+      ),
+      throwsA(isA<AuthFailure>()),
+    );
+    expect(repository.currentUser, isNull);
+  });
+
   testWidgets('login exposes unavailable paths and theme-aware labels', (
     tester,
   ) async {
@@ -41,10 +65,24 @@ void main() {
       ),
       findsNWidgets(2),
     );
-    expect(find.text('Email hoặc tài khoản'), findsOneWidget);
+    expect(find.text('Email hoặc số điện thoại'), findsOneWidget);
     expect(find.text('Mật khẩu'), findsOneWidget);
     expect(find.text('Chào mừng!'), findsOneWidget);
-    expect(_heroImage('assets/images/rentflow_login_hero.png'), findsOneWidget);
+    expect(
+      _heroImage('assets/images/tenant_building_night.png'),
+      findsOneWidget,
+    );
+    final darkImage = tester.getRect(
+      _heroImage('assets/images/tenant_building_night.png'),
+    );
+    expect(darkImage.left, closeTo(390 * .20, .01));
+    expect(darkImage.width, 390);
+    expect(
+      tester
+          .widget<Image>(_heroImage('assets/images/tenant_building_night.png'))
+          .fit,
+      BoxFit.fitHeight,
+    );
     expect(
       find.text('Dùng tài khoản demo'),
       kDebugMode ? findsOneWidget : findsNothing,
@@ -56,10 +94,12 @@ void main() {
     final welcome = tester.widget<Text>(find.text('Chào mừng!'));
     expect(welcome.style?.color, const Color(0xFF0F172A));
     expect(welcome.style?.shadows, isNull);
-    expect(
-      _heroImage('assets/images/rentflow_login_hero_day.png'),
-      findsOneWidget,
+    expect(_heroImage('assets/images/tenant_building_day.png'), findsOneWidget);
+    final lightImage = tester.getRect(
+      _heroImage('assets/images/tenant_building_day.png'),
     );
+    expect(lightImage.left, closeTo(390 * .20, .01));
+    expect(lightImage.width, 390);
     expect(tester.takeException(), isNull);
   });
 
@@ -92,7 +132,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Chào mừng!'), findsNothing);
+    expect(find.text('Chào mừng!'), findsOneWidget);
     expect(find.text('Đăng nhập'), findsWidgets);
     expect(find.text('Đăng ký'), findsOneWidget);
     expect(find.byType(CupertinoTextField), findsNWidgets(2));
@@ -102,9 +142,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(find.byType(CupertinoTextField), findsNWidgets(2));
+    await tester.ensureVisible(find.byType(CupertinoTextField).last);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
   });
+
+  for (final light in [false, true]) {
+    testWidgets(
+      'login footer stays visible in ${light ? "light" : "dark"} mode',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
+
+        await tester.pumpWidget(const MyApp());
+        await tester.pumpAndSettle();
+        if (light) {
+          await tester.tap(find.byTooltip('Chuyển sang giao diện sáng'));
+          await tester.pumpAndSettle();
+        }
+
+        final tagline = find.text('Nền tảng quản lý nhà trọ thông minh');
+        await tester.ensureVisible(tagline);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomLeft(tagline).dy, lessThanOrEqualTo(616));
+        expect(find.byIcon(Icons.location_city_rounded), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('shows validation, loading, auth error, and successful sign-in', (
     tester,
@@ -129,6 +199,9 @@ void main() {
 
     final identity = find.byType(TextFormField).first;
     final password = find.byType(TextFormField).last;
+    await tester.ensureVisible(find.text('Chủ nhà / Quản lý'));
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
     await tester.enterText(identity, 'admin123');
     await tester.enterText(password, 'wrong123');
     await tester.ensureVisible(find.text('Đăng nhập').last);
@@ -159,6 +232,7 @@ void main() {
 Finder _heroImage(String assetPath) => find.byWidgetPredicate(
   (widget) =>
       widget is Image &&
+      widget.key == const ValueKey('login-hero-image') &&
       widget.image is AssetImage &&
       (widget.image as AssetImage).assetName == assetPath,
 );

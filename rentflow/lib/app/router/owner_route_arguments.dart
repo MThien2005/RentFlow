@@ -22,3 +22,9 @@ class RoomFormRouteArguments {
 
   final String roomId;
 }
+
+class RenterFormRouteArguments {
+  const RenterFormRouteArguments({this.renterId});
+
+  final String? renterId;
+}

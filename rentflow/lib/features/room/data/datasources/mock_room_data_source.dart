@@ -236,6 +236,29 @@ class MockRoomDataSource {
     return invoice;
   }
 
+  InvoiceRecord markInvoicePaid(String invoiceId) {
+    final index = _invoices.indexWhere((item) => item.id == invoiceId);
+    if (index < 0) throw StateError('Không tìm thấy hóa đơn.');
+    if (_invoices[index].status == InvoiceStatus.paid) {
+      throw StateError('Hóa đơn đã được thanh toán.');
+    }
+    return _invoices[index] = _invoices[index].markPaid(DateTime.now());
+  }
+
+  RepairRequestRecord updateRepairStatus(
+    String requestId,
+    RepairStatus status,
+  ) {
+    final index = _repairRequests.indexWhere((item) => item.id == requestId);
+    if (index < 0) throw StateError('Không tìm thấy yêu cầu sửa chữa.');
+    final current = _repairRequests[index];
+    if (current.status == RepairStatus.completed ||
+        current.status == RepairStatus.rejected) {
+      throw StateError('Yêu cầu đã kết thúc, không thể cập nhật.');
+    }
+    return _repairRequests[index] = current.withStatus(status, DateTime.now());
+  }
+
   RepairRequestRecord createRepairRequest({
     required String roomId,
     required String title,
@@ -427,28 +450,94 @@ class MockRoomDataSource {
         occupiedIndex++;
       }
     }
+    _seedRepairs(now);
+  }
+
+  void _seedRepairs(DateTime now) {
+    RepairRequestRecord repair(
+      int number,
+      String code,
+      String title,
+      String issueType,
+      String description,
+      RepairStatus status,
+      int daysAgo,
+    ) {
+      final createdAt = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        9,
+        15,
+      ).subtract(Duration(days: daysAgo));
+      return RepairRequestRecord(
+        id: 'repair-${number.toString().padLeft(4, '0')}',
+        roomId: 'room-${code.toLowerCase()}',
+        title: title,
+        createdAt: createdAt,
+        status: status,
+        issueType: issueType,
+        description: description,
+        updatedAt: status == RepairStatus.open
+            ? null
+            : createdAt.add(const Duration(hours: 1, minutes: 15)),
+      );
+    }
 
     _repairRequests.addAll([
-      RepairRequestRecord(
-        id: 'REPAIR-A101-01',
-        roomId: 'room-a101',
-        title: 'Kiểm tra vòi nước phòng tắm',
-        createdAt: now.subtract(const Duration(days: 2)),
-        status: RepairStatus.open,
+      repair(
+        28,
+        'A204',
+        'Sửa ổ khóa phòng A204',
+        'door_lock',
+        'Ổ khóa cửa chính bị kẹt, khó mở.',
+        RepairStatus.completed,
+        16,
       ),
-      RepairRequestRecord(
-        id: 'REPAIR-B101-01',
-        roomId: 'room-b101',
-        title: 'Thay bóng đèn hành lang',
-        createdAt: now.subtract(const Duration(days: 1)),
-        status: RepairStatus.inProgress,
+      repair(
+        29,
+        'B204',
+        'Sửa cửa phòng B204',
+        'door_lock',
+        'Bản lề cửa bị lệch, cửa không đóng khít.',
+        RepairStatus.rejected,
+        14,
       ),
-      RepairRequestRecord(
-        id: 'REPAIR-C201-01',
-        roomId: 'room-c201',
-        title: 'Kiểm tra điều hòa',
-        createdAt: now.subtract(const Duration(days: 4)),
-        status: RepairStatus.open,
+      repair(
+        30,
+        'A203',
+        'Sửa điều hòa phòng A203',
+        'air_conditioner',
+        'Điều hòa chạy nhưng không mát.',
+        RepairStatus.completed,
+        12,
+      ),
+      repair(
+        31,
+        'A301',
+        'Sửa đèn phòng A301',
+        'electricity',
+        'Đèn phòng ngủ nhấp nháy rồi tắt.',
+        RepairStatus.inProgress,
+        9,
+      ),
+      repair(
+        32,
+        'A101',
+        'Sửa vòi nước phòng A101',
+        'water',
+        'Vòi nước bị rò rỉ, chảy liên tục.',
+        RepairStatus.inProgress,
+        8,
+      ),
+      repair(
+        33,
+        'B104',
+        'Mạng Internet chập chờn phòng B104',
+        'internet',
+        'Wi-Fi mất kết nối nhiều lần mỗi ngày.',
+        RepairStatus.open,
+        2,
       ),
     ]);
   }

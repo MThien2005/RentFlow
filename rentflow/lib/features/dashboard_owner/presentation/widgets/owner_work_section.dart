@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/router/app_routes.dart';
+import '../../../../app/router/owner_route_arguments.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../domain/entities/owner_dashboard_snapshot.dart';
 
@@ -135,7 +136,9 @@ class _TaskRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.of(context).pushNamed(style.route),
+          onTap: () => Navigator.of(
+            context,
+          ).pushNamed(style.route, arguments: style.arguments),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
@@ -236,11 +239,12 @@ class _TaskStatus extends StatelessWidget {
 }
 
 class _TaskStyle {
-  const _TaskStyle(this.icon, this.color, this.route);
+  const _TaskStyle(this.icon, this.color, this.route, [this.arguments]);
 
   final IconData icon;
   final Color color;
   final String route;
+  final Object? arguments;
 }
 
 _TaskStyle _styleFor(OwnerTaskKind kind) => switch (kind) {
@@ -249,10 +253,11 @@ _TaskStyle _styleFor(OwnerTaskKind kind) => switch (kind) {
     Color(0xFFFF838A),
     AppRoutes.bills,
   ),
-  OwnerTaskKind.maintenance => const _TaskStyle(
-    Icons.build_outlined,
+  OwnerTaskKind.vacantRooms => const _TaskStyle(
+    Icons.bed_outlined,
     Color(0xFF66AFFF),
-    AppRoutes.maintenance,
+    AppRoutes.rooms,
+    RoomListRouteArguments(vacantOnly: true),
   ),
   OwnerTaskKind.expiringContracts => const _TaskStyle(
     Icons.assignment_outlined,

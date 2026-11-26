@@ -83,13 +83,6 @@ class _AuthTextFieldState extends State<AuthTextField> {
           builder: (field) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                widget.label,
-                style: RentFlowTypography.supporting(
-                  context,
-                ).copyWith(color: textColor, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 5),
               Container(
                 constraints: const BoxConstraints(minHeight: 55),
                 decoration: BoxDecoration(
@@ -111,28 +104,31 @@ class _AuthTextFieldState extends State<AuthTextField> {
                       child: Icon(leadingIcon, color: hintColor, size: 20),
                     ),
                     Expanded(
-                      child: CupertinoTextField(
-                        controller: widget.controller,
-                        focusNode: _focusNode,
-                        placeholder: widget.hint,
-                        placeholderStyle: RentFlowTypography.supporting(
-                          context,
-                        ).copyWith(color: hintColor),
-                        style: RentFlowTypography.body(
-                          context,
-                        ).copyWith(color: textColor),
-                        cursorColor: RentFlowPalette.accent,
-                        keyboardType: widget.keyboardType,
-                        textInputAction: widget.textInputAction,
-                        obscureText: widget.obscureText,
-                        autofillHints: widget.autofillHints,
-                        textCapitalization: widget.textCapitalization,
-                        autocorrect: false,
-                        enableSuggestions: !widget.obscureText,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        decoration: null,
-                        onChanged: field.didChange,
-                        onSubmitted: widget.onSubmitted,
+                      child: Semantics(
+                        label: widget.label,
+                        child: CupertinoTextField(
+                          controller: widget.controller,
+                          focusNode: _focusNode,
+                          placeholder: widget.hint,
+                          placeholderStyle: RentFlowTypography.supporting(
+                            context,
+                          ).copyWith(color: hintColor),
+                          style: RentFlowTypography.body(
+                            context,
+                          ).copyWith(color: textColor),
+                          cursorColor: RentFlowPalette.accent,
+                          keyboardType: widget.keyboardType,
+                          textInputAction: widget.textInputAction,
+                          obscureText: widget.obscureText,
+                          autofillHints: widget.autofillHints,
+                          textCapitalization: widget.textCapitalization,
+                          autocorrect: false,
+                          enableSuggestions: !widget.obscureText,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: null,
+                          onChanged: field.didChange,
+                          onSubmitted: widget.onSubmitted,
+                        ),
                       ),
                     ),
                     if (widget.onToggleVisibility case final toggle?)
@@ -173,74 +169,72 @@ class _AuthTextFieldState extends State<AuthTextField> {
       );
     }
 
-    return TextFormField(
-      controller: widget.controller,
-      focusNode: _focusNode,
-      keyboardType: widget.keyboardType,
-      textInputAction: widget.textInputAction,
-      obscureText: widget.obscureText,
-      autofillHints: widget.autofillHints,
-      textCapitalization: widget.textCapitalization,
-      autocorrect: false,
-      enableSuggestions: !widget.obscureText,
-      onFieldSubmitted: widget.onSubmitted,
-      validator: widget.validator,
-      style: RentFlowTypography.body(context).copyWith(color: textColor),
-      cursorColor: RentFlowPalette.accent,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        labelStyle: RentFlowTypography.supporting(
-          context,
-        ).copyWith(color: textColor, fontWeight: FontWeight.w600),
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-        hintText: widget.hint,
-        hintStyle: RentFlowTypography.supporting(
-          context,
-        ).copyWith(color: hintColor),
-        prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 15, right: 11),
-          child: Icon(leadingIcon, color: hintColor, size: 20),
-        ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 50),
-        suffixIcon: widget.onToggleVisibility == null
-            ? null
-            : IconButton(
-                onPressed: widget.onToggleVisibility,
-                tooltip: widget.obscureText ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-                icon: Icon(
-                  widget.obscureText
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  color: hintColor,
-                  size: 20,
-                ),
-              ),
-        filled: true,
-        fillColor: fillColor,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 18),
-        errorMaxLines: 2,
-        errorStyle: RentFlowTypography.supporting(
-          context,
-        ).copyWith(color: errorColor, height: 1.25),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: BorderSide(color: borderColor),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(
-            color: RentFlowPalette.accent,
-            width: 1.45,
+    return Semantics(
+      label: widget.label,
+      child: TextFormField(
+        controller: widget.controller,
+        focusNode: _focusNode,
+        keyboardType: widget.keyboardType,
+        textInputAction: widget.textInputAction,
+        obscureText: widget.obscureText,
+        autofillHints: widget.autofillHints,
+        textCapitalization: widget.textCapitalization,
+        autocorrect: false,
+        enableSuggestions: !widget.obscureText,
+        onFieldSubmitted: widget.onSubmitted,
+        validator: widget.validator,
+        style: RentFlowTypography.body(context).copyWith(color: textColor),
+        cursorColor: RentFlowPalette.accent,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          hintStyle: RentFlowTypography.supporting(
+            context,
+          ).copyWith(color: hintColor),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 15, right: 11),
+            child: Icon(leadingIcon, color: hintColor, size: 20),
           ),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: BorderSide(color: errorColor),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: BorderSide(color: errorColor, width: 1.4),
+          prefixIconConstraints: const BoxConstraints(minWidth: 50),
+          suffixIcon: widget.onToggleVisibility == null
+              ? null
+              : IconButton(
+                  onPressed: widget.onToggleVisibility,
+                  tooltip: widget.obscureText ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                  icon: Icon(
+                    widget.obscureText
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: hintColor,
+                    size: 20,
+                  ),
+                ),
+          filled: true,
+          fillColor: fillColor,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 18),
+          errorMaxLines: 2,
+          errorStyle: RentFlowTypography.supporting(
+            context,
+          ).copyWith(color: errorColor, height: 1.25),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide(color: borderColor),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: const BorderSide(
+              color: RentFlowPalette.accent,
+              width: 1.45,
+            ),
+          ),
+          errorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide(color: errorColor),
+          ),
+          focusedErrorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide(color: errorColor, width: 1.4),
+          ),
         ),
       ),
     );

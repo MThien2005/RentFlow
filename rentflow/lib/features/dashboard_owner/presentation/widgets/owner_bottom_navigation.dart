@@ -72,8 +72,10 @@ class OwnerBottomNavigation extends StatelessWidget {
   }
 
   void _open(BuildContext context, _Destination destination) {
+    final navigator = Navigator.of(context);
+    final currentRoute = ModalRoute.of(context)?.settings.name;
+
     if (destination.route == AppRoutes.ownerDashboard) {
-      final navigator = Navigator.of(context);
       var dashboardFound = false;
       navigator.popUntil((route) {
         dashboardFound = route.settings.name == AppRoutes.ownerDashboard;
@@ -87,8 +89,29 @@ class OwnerBottomNavigation extends StatelessWidget {
       }
       return;
     }
-    Navigator.of(context).pushNamed(destination.route);
+
+    if (currentRoute == destination.route) return;
+
+    if (currentRoute == AppRoutes.ownerDashboard) {
+      navigator.pushNamed(destination.route);
+    } else if (_isOwnerTabRoute(currentRoute)) {
+      navigator.pushReplacementNamed(destination.route);
+    } else {
+      navigator.pushNamedAndRemoveUntil(
+        destination.route,
+        (route) =>
+            route.settings.name == AppRoutes.ownerDashboard || route.isFirst,
+      );
+    }
   }
+
+  bool _isOwnerTabRoute(String? routeName) => const {
+    AppRoutes.ownerDashboard,
+    AppRoutes.houses,
+    AppRoutes.rooms,
+    AppRoutes.services,
+    AppRoutes.more,
+  }.contains(routeName);
 }
 
 class _Destination {

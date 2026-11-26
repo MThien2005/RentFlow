@@ -14,6 +14,16 @@ import '../features/dashboard_owner/presentation/bloc/owner_dashboard_cubit.dart
 import '../features/property/data/repositories/mock_property_repository.dart';
 import '../features/property/domain/repositories/property_repository.dart';
 import '../features/property/presentation/bloc/property_cubit.dart';
+import '../features/assignment/data/repositories/mock_manager_assignment_repository.dart';
+import '../features/assignment/domain/repositories/manager_assignment_repository.dart';
+import '../features/bill/data/repositories/mock_owner_bill_repository.dart';
+import '../features/bill/domain/repositories/owner_bill_repository.dart';
+import '../features/contract/data/repositories/mock_owner_contract_repository.dart';
+import '../features/contract/domain/repositories/owner_contract_repository.dart';
+import '../features/maintenance/data/repositories/mock_owner_maintenance_repository.dart';
+import '../features/maintenance/domain/repositories/owner_maintenance_repository.dart';
+import '../features/renter/data/repositories/mock_renter_repository.dart';
+import '../features/renter/domain/repositories/renter_repository.dart';
 import '../features/room/data/datasources/mock_room_data_source.dart';
 import '../features/room/data/repositories/mock_room_repository.dart';
 import '../features/room/domain/repositories/room_repository.dart';
@@ -25,6 +35,16 @@ import '../features/service/domain/usecases/get_service_catalog.dart';
 import '../features/service/domain/usecases/save_service.dart';
 import '../features/service/domain/usecases/set_service_status.dart';
 import '../features/service/presentation/bloc/service_cubit.dart';
+import '../features/tenant/maintenance/data/repositories/mock_tenant_maintenance_repository.dart';
+import '../features/tenant/maintenance/domain/repositories/tenant_maintenance_repository.dart';
+import '../features/tenant/account/data/repositories/mock_tenant_account_repository.dart';
+import '../features/tenant/account/domain/repositories/tenant_account_repository.dart';
+import '../features/tenant/bill/data/repositories/mock_tenant_bill_repository.dart';
+import '../features/tenant/bill/domain/repositories/tenant_bill_repository.dart';
+import '../features/tenant/contract/data/repositories/mock_tenant_contract_repository.dart';
+import '../features/tenant/contract/domain/repositories/tenant_contract_repository.dart';
+import '../features/tenant/dashboard/data/repositories/mock_tenant_dashboard_repository.dart';
+import '../features/tenant/dashboard/domain/repositories/tenant_dashboard_repository.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_cubit.dart';
@@ -37,6 +57,23 @@ class RentFlowApp extends StatelessWidget {
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<AuthRepository>(create: (_) => MockAuthRepository()),
+        RepositoryProvider<TenantAccountRepository>(
+          create: (_) => MockTenantAccountRepository(),
+        ),
+        RepositoryProvider<TenantBillRepository>(
+          create: (_) => MockTenantBillRepository(),
+        ),
+        RepositoryProvider<TenantContractRepository>(
+          create: (_) => MockTenantContractRepository(),
+        ),
+        RepositoryProvider<TenantMaintenanceRepository>(
+          create: (context) => MockTenantMaintenanceRepository(
+            context.read<TenantContractRepository>(),
+          ),
+        ),
+        RepositoryProvider<TenantDashboardRepository>(
+          create: (_) => MockTenantDashboardRepository(),
+        ),
         RepositoryProvider<OwnerDashboardRepository>(
           create: (_) => MockOwnerDashboardRepository(),
         ),
@@ -46,6 +83,32 @@ class RentFlowApp extends StatelessWidget {
         RepositoryProvider<RoomRepository>(
           create: (context) => MockRoomRepository(
             dataSource: context.read<MockRoomDataSource>(),
+          ),
+        ),
+        RepositoryProvider<RenterRepository>(
+          create: (context) => MockRenterRepository(
+            roomRepository: context.read<RoomRepository>(),
+          ),
+        ),
+        RepositoryProvider<ManagerAssignmentRepository>(
+          create: (context) => MockManagerAssignmentRepository(
+            roomRepository: context.read<RoomRepository>(),
+          ),
+        ),
+        RepositoryProvider<OwnerBillRepository>(
+          create: (context) => MockOwnerBillRepository(
+            roomRepository: context.read<RoomRepository>(),
+          ),
+        ),
+        RepositoryProvider<OwnerContractRepository>(
+          create: (context) => MockOwnerContractRepository(
+            roomRepository: context.read<RoomRepository>(),
+            renterRepository: context.read<RenterRepository>(),
+          ),
+        ),
+        RepositoryProvider<OwnerMaintenanceRepository>(
+          create: (context) => MockOwnerMaintenanceRepository(
+            roomRepository: context.read<RoomRepository>(),
           ),
         ),
         RepositoryProvider<PropertyRepository>(

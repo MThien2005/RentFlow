@@ -32,6 +32,13 @@ abstract interface class RoomRepository {
 
   Future<InvoiceRecord> createInvoice(String roomId);
 
+  Future<InvoiceRecord> markInvoicePaid(String invoiceId);
+
+  Future<RepairRequestRecord> updateRepairStatus(
+    String requestId,
+    RepairStatus status,
+  );
+
   Future<RepairRequestRecord> createRepairRequest({
     required String roomId,
     required String title,

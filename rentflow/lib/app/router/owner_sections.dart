@@ -8,7 +8,6 @@ class OwnerSection {
     required this.title,
     required this.description,
     required this.icon,
-    this.isProfile = false,
     this.isDirectory = false,
   });
 
@@ -16,7 +15,6 @@ class OwnerSection {
   final String title;
   final String description;
   final IconData icon;
-  final bool isProfile;
   final bool isDirectory;
 }
 
@@ -44,6 +42,12 @@ abstract final class OwnerSections {
     title: 'Người thuê',
     description: 'Hồ sơ người thuê sẽ được quản lý tại đây.',
     icon: Icons.groups_rounded,
+  );
+  static const managers = OwnerSection(
+    route: AppRoutes.managers,
+    title: 'Quản lý viên',
+    description: 'Phân công nhà trọ và quản lý quyền hạn của quản lý viên.',
+    icon: Icons.manage_accounts_outlined,
   );
   static const contracts = OwnerSection(
     route: AppRoutes.contracts,
@@ -80,7 +84,6 @@ abstract final class OwnerSections {
     title: 'Tài khoản',
     description: 'Thông tin hồ sơ và vai trò đăng nhập.',
     icon: Icons.person_outline_rounded,
-    isProfile: true,
   );
   static const tasks = OwnerSection(
     route: AppRoutes.tasks,
@@ -111,6 +114,7 @@ abstract final class OwnerSections {
     services,
     bills,
     tenants,
+    managers,
     contracts,
     revenue,
     maintenance,
@@ -125,6 +129,7 @@ abstract final class OwnerSections {
     AppRoutes.rooms: rooms,
     AppRoutes.services: services,
     AppRoutes.tenants: tenants,
+    AppRoutes.managers: managers,
     AppRoutes.contracts: contracts,
     AppRoutes.bills: bills,
     AppRoutes.revenue: revenue,

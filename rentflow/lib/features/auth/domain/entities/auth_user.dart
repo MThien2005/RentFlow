@@ -1,8 +1,10 @@
-enum UserRole { owner }
+enum UserRole { owner, manager, tenant }
 
 extension UserRoleLabel on UserRole {
   String get label => switch (this) {
     UserRole.owner => 'Chủ sở hữu',
+    UserRole.manager => 'Quản lý viên',
+    UserRole.tenant => 'Người thuê',
   };
 }
 

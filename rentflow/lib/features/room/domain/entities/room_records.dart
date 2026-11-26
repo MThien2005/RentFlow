@@ -4,7 +4,7 @@ enum PropertyStatus { active, inactive }
 
 enum InvoiceStatus { paid, unpaid }
 
-enum RepairStatus { open, inProgress, completed }
+enum RepairStatus { open, inProgress, completed, rejected }
 
 T? _firstWhereOrNull<T>(Iterable<T> values, bool Function(T) test) {
   for (final value in values) {
@@ -151,6 +151,7 @@ class InvoiceRecord {
     required this.billingPeriod,
     required this.dueDate,
     required this.status,
+    this.paidAt,
   });
 
   final String id;
@@ -160,6 +161,18 @@ class InvoiceRecord {
   final String billingPeriod;
   final DateTime dueDate;
   final InvoiceStatus status;
+  final DateTime? paidAt;
+
+  InvoiceRecord markPaid(DateTime at) => InvoiceRecord(
+    id: id,
+    roomId: roomId,
+    contractId: contractId,
+    amountVnd: amountVnd,
+    billingPeriod: billingPeriod,
+    dueDate: dueDate,
+    status: InvoiceStatus.paid,
+    paidAt: at,
+  );
 }
 
 class UtilityReadingRecord {
@@ -187,6 +200,9 @@ class RepairRequestRecord {
     required this.title,
     required this.createdAt,
     required this.status,
+    this.issueType = 'other',
+    this.description = '',
+    this.updatedAt,
   });
 
   final String id;
@@ -194,6 +210,23 @@ class RepairRequestRecord {
   final String title;
   final DateTime createdAt;
   final RepairStatus status;
+
+  /// Matches the `issue_type` values of `MaintenanceRequests`.
+  final String issueType;
+  final String description;
+  final DateTime? updatedAt;
+
+  RepairRequestRecord withStatus(RepairStatus next, DateTime at) =>
+      RepairRequestRecord(
+        id: id,
+        roomId: roomId,
+        title: title,
+        createdAt: createdAt,
+        status: next,
+        issueType: issueType,
+        description: description,
+        updatedAt: at,
+      );
 }
 
 class RoomInventory {
@@ -238,7 +271,8 @@ class RoomInventory {
           .where(
             (request) =>
                 roomIds.contains(request.roomId) &&
-                request.status != RepairStatus.completed,
+                request.status != RepairStatus.completed &&
+                request.status != RepairStatus.rejected,
           )
           .length,
     );

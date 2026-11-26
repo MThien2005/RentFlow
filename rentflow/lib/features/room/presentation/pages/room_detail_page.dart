@@ -105,16 +105,30 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             ],
           ),
         ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 82,
-            child: _QuickActions(
-              onRecordUtilities: _recordUtilities,
-              onCreateInvoice: _createInvoice,
-              onCreateRepair: _createRepair,
-            ),
-          ),
+        bottomNavigationBar: FutureBuilder<RoomDetail?>(
+          future: _detailFuture,
+          builder: (context, snapshot) {
+            final detail = snapshot.data;
+            if (snapshot.connectionState != ConnectionState.done ||
+                snapshot.hasError ||
+                detail == null) {
+              return const SizedBox.shrink();
+            }
+
+            return SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 82,
+                child: _QuickActions(
+                  onRecordUtilities: _recordUtilities,
+                  onCreateInvoice: _createInvoice,
+                  onCreateTenancy: detail.room.status == RoomStatus.vacant
+                      ? () => _createTenancy(detail)
+                      : null,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -220,21 +234,6 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     await _runAction(
       () => context.read<RoomCubit>().createInvoice(widget.roomId),
       'Đã tạo hóa đơn cho phòng.',
-    );
-  }
-
-  Future<void> _createRepair() async {
-    final title = await showDialog<String>(
-      context: context,
-      builder: (_) => const _RepairDialog(),
-    );
-    if (title == null || !mounted) return;
-    await _runAction(
-      () => context.read<RoomCubit>().createRepairRequest(
-        roomId: widget.roomId,
-        title: title,
-      ),
-      'Đã tạo yêu cầu sửa chữa.',
     );
   }
 
@@ -1284,12 +1283,12 @@ class _QuickActions extends StatelessWidget {
   const _QuickActions({
     required this.onRecordUtilities,
     required this.onCreateInvoice,
-    required this.onCreateRepair,
+    this.onCreateTenancy,
   });
 
   final VoidCallback onRecordUtilities;
   final VoidCallback onCreateInvoice;
-  final VoidCallback onCreateRepair;
+  final VoidCallback? onCreateTenancy;
 
   @override
   Widget build(BuildContext context) {
@@ -1317,14 +1316,16 @@ class _QuickActions extends StatelessWidget {
               onTap: onCreateInvoice,
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _QuickActionButton(
-              icon: Icons.build_outlined,
-              label: 'Tạo yêu cầu',
-              onTap: onCreateRepair,
+          if (onCreateTenancy != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: _QuickActionButton(
+                icon: Icons.person_add_alt_1_rounded,
+                label: 'Tạo hợp đồng',
+                onTap: onCreateTenancy!,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1551,46 +1552,6 @@ class _UtilityDialogState extends State<_UtilityDialog> {
           backgroundColor: RoomPalette.of(context).blue,
         ),
         child: const Text('Lưu chỉ số'),
-      ),
-    ],
-  );
-}
-
-class _RepairDialog extends StatefulWidget {
-  const _RepairDialog();
-
-  @override
-  State<_RepairDialog> createState() => _RepairDialogState();
-}
-
-class _RepairDialogState extends State<_RepairDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: RoomPalette.of(context).surface,
-    title: const Text('Yêu cầu sửa chữa'),
-    content: _dialogField(context, _controller, 'Mô tả sự cố'),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
-      ),
-      FilledButton(
-        onPressed: () {
-          final title = _controller.text.trim();
-          if (title.isNotEmpty) Navigator.pop(context, title);
-        },
-        style: FilledButton.styleFrom(
-          backgroundColor: RoomPalette.of(context).blue,
-        ),
-        child: const Text('Gửi yêu cầu'),
       ),
     ],
   );

@@ -301,10 +301,7 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: TextStyle(
-            color: palette.text,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: palette.text, fontWeight: FontWeight.w600),
           decoration: _decoration('1').copyWith(
             contentPadding: EdgeInsets.zero,
             prefixIconConstraints: const BoxConstraints(
@@ -391,10 +388,7 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
           const SizedBox(width: 3),
           Text(
             '*',
-            style: TextStyle(
-              color: palette.red,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: palette.red, fontWeight: FontWeight.w700),
           ),
         ],
       ),

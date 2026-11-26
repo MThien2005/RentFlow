@@ -5,19 +5,11 @@ import 'package:flutter/services.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/router/owner_sections.dart';
 import '../../../../app/theme/app_theme.dart';
-import '../../../auth/domain/entities/auth_user.dart';
 
 class OwnerPlaceholderPage extends StatelessWidget {
-  const OwnerPlaceholderPage({
-    required this.section,
-    required this.user,
-    required this.onSignOut,
-    super.key,
-  });
+  const OwnerPlaceholderPage({required this.section, super.key});
 
   final OwnerSection section;
-  final AuthUser user;
-  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +17,7 @@ class OwnerPlaceholderPage extends StatelessWidget {
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final isIOS = theme.platform == TargetPlatform.iOS;
-    final body = _PageBody(section: section, user: user, onSignOut: onSignOut);
+    final body = _PageBody(section: section);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -78,15 +70,9 @@ class OwnerPlaceholderPage extends StatelessWidget {
 }
 
 class _PageBody extends StatelessWidget {
-  const _PageBody({
-    required this.section,
-    required this.user,
-    required this.onSignOut,
-  });
+  const _PageBody({required this.section});
 
   final OwnerSection section;
-  final AuthUser user;
-  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -100,27 +86,23 @@ class _PageBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       children: [
-        if (section.isProfile)
-          _ProfileContent(user: user, onSignOut: onSignOut)
-        else ...[
-          _PlaceholderMessage(section: section),
-          if (links.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Text(
-              section.isDirectory ? 'Truy cập nhanh' : 'Mở khu vực liên quan',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
+        _PlaceholderMessage(section: section),
+        if (links.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            section.isDirectory ? 'Truy cập nhanh' : 'Mở khu vực liên quan',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 10),
-            for (final link in links)
-              _SectionLink(
-                section: link,
-                isIOS: isIOS,
-                onTap: () => Navigator.of(context).pushNamed(link.route),
-              ),
-          ],
+          ),
+          const SizedBox(height: 10),
+          for (final link in links)
+            _SectionLink(
+              section: link,
+              isIOS: isIOS,
+              onTap: () => Navigator.of(context).pushNamed(link.route),
+            ),
         ],
       ],
     );
@@ -178,106 +160,6 @@ class _PlaceholderMessage extends StatelessWidget {
           Text(
             'Đây là màn hình chờ để nối nghiệp vụ trong bước phát triển tiếp theo.',
             style: TextStyle(color: colors.onSurfaceVariant, height: 1.4),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfileContent extends StatelessWidget {
-  const _ProfileContent({required this.user, required this.onSignOut});
-
-  final AuthUser user;
-  final Future<void> Function() onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Container(
-          width: 76,
-          height: 76,
-          decoration: const BoxDecoration(
-            color: Color(0xFF2F75C9),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(
-            Icons.person_rounded,
-            color: Colors.white,
-            size: 42,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          user.displayName,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: colors.onSurface,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(user.role.label, style: TextStyle(color: colors.onSurfaceVariant)),
-        const SizedBox(height: 24),
-        Container(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Column(
-            children: [
-              _ProfileRow(label: 'Tài khoản demo', value: user.username),
-              Divider(height: 1, color: colors.outlineVariant),
-              _ProfileRow(label: 'Vai trò', value: user.role.label),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: () async => onSignOut(),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF7A2936),
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(52),
-            ),
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Đăng xuất'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProfileRow extends StatelessWidget {
-  const _ProfileRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: colors.onSurfaceVariant),
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
           ),
         ],
       ),

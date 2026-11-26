@@ -1,4 +1,4 @@
-enum OwnerTaskKind { unpaidInvoices, maintenance, expiringContracts }
+enum OwnerTaskKind { unpaidInvoices, vacantRooms, expiringContracts }
 
 class OwnerTask {
   const OwnerTask({

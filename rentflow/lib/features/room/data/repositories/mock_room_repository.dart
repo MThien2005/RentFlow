@@ -67,6 +67,16 @@ class MockRoomRepository implements RoomRepository {
       _dataSource.createInvoice(roomId);
 
   @override
+  Future<InvoiceRecord> markInvoicePaid(String invoiceId) async =>
+      _dataSource.markInvoicePaid(invoiceId);
+
+  @override
+  Future<RepairRequestRecord> updateRepairStatus(
+    String requestId,
+    RepairStatus status,
+  ) async => _dataSource.updateRepairStatus(requestId, status);
+
+  @override
   Future<RepairRequestRecord> createRepairRequest({
     required String roomId,
     required String title,

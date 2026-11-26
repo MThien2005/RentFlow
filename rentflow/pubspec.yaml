@@ -36,6 +36,7 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  image_picker: ^1.2.2
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +73,8 @@ flutter:
     - assets/images/rentflow_login_hero_day.png
     - assets/images/rentflow_logo.png
     - assets/images/room_sample.png
+    - assets/images/tenant_building_night.png
+    - assets/images/tenant_building_day.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

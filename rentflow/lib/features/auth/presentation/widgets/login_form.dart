@@ -3,10 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_theme.dart';
+import '../../domain/entities/auth_user.dart';
 import 'auth_text_field.dart';
 import 'social_login_button.dart';
 
 enum AuthIntent { google, phone }
+
+enum _LoginRole { tenant, ownerManager }
 
 /// The sign-in form, kept separate from the page layout.
 class LoginForm extends StatefulWidget {
@@ -20,7 +23,7 @@ class LoginForm extends StatefulWidget {
 
   final bool isDark;
   final ValueChanged<AuthIntent> onAuthIntent;
-  final void Function(String username, String password) onSignIn;
+  final void Function(String username, String password, UserRole role) onSignIn;
   final bool isSubmitting;
 
   @override
@@ -32,6 +35,7 @@ class _LoginFormState extends State<LoginForm> {
   final _identityController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  _LoginRole _selectedRole = _LoginRole.tenant;
 
   @override
   void dispose() {
@@ -43,7 +47,11 @@ class _LoginFormState extends State<LoginForm> {
   void _submit() {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!(_signInFormKey.currentState?.validate() ?? false)) return;
-    widget.onSignIn(_identityController.text.trim(), _passwordController.text);
+    widget.onSignIn(
+      _identityController.text.trim(),
+      _passwordController.text,
+      _selectedRole == _LoginRole.tenant ? UserRole.tenant : UserRole.owner,
+    );
   }
 
   @override
@@ -59,27 +67,14 @@ class _LoginFormState extends State<LoginForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _AuthTabs(isDark: isDark),
-        const SizedBox(height: 10),
-        Text(
-          'Quản lý nhà trọ của bạn dễ dàng hơn.',
-          style: RentFlowTypography.body(context).copyWith(
-            color: secondaryText,
-            height: 1.35,
-            fontWeight: FontWeight.w500,
-          ),
+        _RoleSelector(
+          isDark: isDark,
+          selectedRole: _selectedRole,
+          onChanged: (role) => setState(() => _selectedRole = role),
         ),
         const SizedBox(height: 10),
-        if (kDebugMode) ...[
-          _DemoCredentials(
-            isDark: isDark,
-            onTap: () {
-              _identityController.text = 'admin123';
-              _passwordController.text = 'admin123';
-            },
-          ),
-          const SizedBox(height: 8),
-        ],
+        _AuthTabs(isDark: isDark),
+        const SizedBox(height: 10),
         AutofillGroup(
           child: Form(
             key: _signInFormKey,
@@ -89,8 +84,8 @@ class _LoginFormState extends State<LoginForm> {
               children: [
                 AuthTextField(
                   controller: _identityController,
-                  label: 'Email hoặc tài khoản',
-                  hint: 'Nhập email, số điện thoại hoặc tài khoản',
+                  label: 'Email hoặc số điện thoại',
+                  hint: 'Email hoặc số điện thoại',
                   icon: Icons.mail_outline_rounded,
                   iosIcon: CupertinoIcons.envelope,
                   isDark: isDark,
@@ -106,7 +101,7 @@ class _LoginFormState extends State<LoginForm> {
                 AuthTextField(
                   controller: _passwordController,
                   label: 'Mật khẩu',
-                  hint: 'Nhập mật khẩu',
+                  hint: 'Mật khẩu',
                   icon: Icons.lock_outline_rounded,
                   iosIcon: CupertinoIcons.lock,
                   isDark: isDark,
@@ -133,6 +128,34 @@ class _LoginFormState extends State<LoginForm> {
           isLoading: widget.isSubmitting,
           onPressed: _submit,
         ),
+        if (kDebugMode) ...[
+          const SizedBox(height: 10),
+          _DemoCredentials(
+            isDark: isDark,
+            username: _selectedRole == _LoginRole.tenant
+                ? 'tenant123'
+                : 'admin123',
+            onTap: () {
+              final username = _selectedRole == _LoginRole.tenant
+                  ? 'tenant123'
+                  : 'admin123';
+              _identityController.text = username;
+              _passwordController.text = username;
+            },
+          ),
+          if (_selectedRole == _LoginRole.ownerManager) ...[
+            const SizedBox(height: 8),
+            _DemoCredentials(
+              isDark: isDark,
+              title: 'Dùng tài khoản quản lý viên',
+              username: 'manager123',
+              onTap: () {
+                _identityController.text = 'manager123';
+                _passwordController.text = 'manager123';
+              },
+            ),
+          ],
+        ],
         const SizedBox(height: 8),
         _OrDivider(
           label: 'Hoặc đăng nhập với',
@@ -204,10 +227,141 @@ class _LoginFormState extends State<LoginForm> {
   }
 }
 
-class _DemoCredentials extends StatelessWidget {
-  const _DemoCredentials({required this.isDark, required this.onTap});
+class _RoleSelector extends StatelessWidget {
+  const _RoleSelector({
+    required this.isDark,
+    required this.selectedRole,
+    required this.onChanged,
+  });
 
   final bool isDark;
+  final _LoginRole selectedRole;
+  final ValueChanged<_LoginRole> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isDark ? RentFlowPalette.darkInput : RentFlowPalette.lightInput,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: isDark
+              ? RentFlowPalette.darkBorder
+              : RentFlowPalette.lightBorder,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _option(
+            context,
+            role: _LoginRole.tenant,
+            title: 'Người thuê',
+            subtitle: '(Tenant)',
+            icon: Icons.person_outline_rounded,
+          ),
+          _option(
+            context,
+            role: _LoginRole.ownerManager,
+            title: 'Chủ nhà / Quản lý',
+            subtitle: '(Owner / Manager)',
+            icon: Icons.apartment_rounded,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _option(
+    BuildContext context, {
+    required _LoginRole role,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+  }) {
+    final selected = selectedRole == role;
+    final color = selected
+        ? Colors.white
+        : isDark
+        ? RentFlowPalette.darkText
+        : RentFlowPalette.lightText;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: '$title $subtitle',
+        child: ExcludeSemantics(
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+            child: InkWell(
+              onTap: () => onChanged(role),
+              borderRadius: BorderRadius.circular(22),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                constraints: const BoxConstraints(minHeight: 64),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected ? RentFlowPalette.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: selected
+                        ? RentFlowPalette.accentBright
+                        : Colors.transparent,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 22, color: color),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            style: RentFlowTypography.supporting(context)
+                                .copyWith(
+                                  color: color,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          Text(
+                            subtitle,
+                            textAlign: TextAlign.center,
+                            style: RentFlowTypography.supporting(
+                              context,
+                            ).copyWith(color: color),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoCredentials extends StatelessWidget {
+  const _DemoCredentials({
+    required this.isDark,
+    required this.username,
+    required this.onTap,
+    this.title = 'Dùng tài khoản demo',
+  });
+
+  final bool isDark;
+  final String title;
+  final String username;
   final VoidCallback onTap;
 
   @override
@@ -221,7 +375,7 @@ class _DemoCredentials extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Điền tài khoản demo: admin123 / admin123',
+      label: '$title: $username / $username',
       child: Material(
         color: isDark ? RentFlowPalette.darkInput : RentFlowPalette.lightInput,
         borderRadius: BorderRadius.circular(14),
@@ -253,7 +407,7 @@ class _DemoCredentials extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Dùng tài khoản demo',
+                        title,
                         style: Theme.of(context).textTheme.labelMedium
                             ?.copyWith(
                               color: titleColor,
@@ -261,7 +415,7 @@ class _DemoCredentials extends StatelessWidget {
                             ),
                       ),
                       Text(
-                        'admin123 / admin123',
+                        '$username / $username',
                         style: Theme.of(
                           context,
                         ).textTheme.labelSmall?.copyWith(color: detailColor),
@@ -290,58 +444,37 @@ class _AuthTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = isDark
-        ? RentFlowPalette.darkText
-        : RentFlowPalette.lightText;
+    const active = Colors.white;
     final inactive = isDark
         ? RentFlowPalette.darkMuted
         : RentFlowPalette.lightMuted;
-    final divider = isDark
-        ? RentFlowPalette.darkBorder
-        : RentFlowPalette.lightBorder;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final tabHeight = (36 * textScale + 24).clamp(60.0, 140.0).toDouble();
+    final tabHeight = (36 * textScale + 14).clamp(54.0, 140.0).toDouble();
 
-    return SizedBox(
-      height: tabHeight,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? RentFlowPalette.darkInput : RentFlowPalette.lightInput,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: isDark
+              ? RentFlowPalette.darkBorder
+              : RentFlowPalette.lightBorder,
+        ),
+      ),
+      child: Row(
         children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(height: 1, color: divider),
+          _AuthTab(
+            label: 'Đăng nhập',
+            selected: true,
+            textColor: active,
+            height: tabHeight,
           ),
-          Align(
-            alignment: Alignment.bottomLeft,
-            child: FractionallySizedBox(
-              widthFactor: .5,
-              child: Container(
-                height: 2.5,
-                decoration: BoxDecoration(
-                  color: RentFlowPalette.accent,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              _AuthTab(
-                label: 'Đăng nhập',
-                selected: true,
-                textColor: active,
-                height: tabHeight,
-              ),
-              _AuthTab(
-                label: 'Đăng ký',
-                status: 'Chưa khả dụng',
-                selected: false,
-                textColor: inactive,
-                height: tabHeight,
-              ),
-            ],
+          _AuthTab(
+            label: 'Đăng ký',
+            status: 'Chưa khả dụng',
+            selected: false,
+            textColor: inactive,
+            height: tabHeight,
           ),
         ],
       ),
@@ -373,8 +506,12 @@ class _AuthTab extends StatelessWidget {
         selected: selected,
         enabled: false,
         child: ExcludeSemantics(
-          child: SizedBox(
+          child: Container(
             height: height,
+            decoration: BoxDecoration(
+              color: selected ? RentFlowPalette.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(25),
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -514,7 +651,7 @@ class _PrimaryAuthButton extends StatelessWidget {
           gradient: const LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: [Color(0xFF1F6FF0), Color(0xFF145BD1)],
+            colors: [Color(0xFF00A8E8), Color(0xFF145BD1)],
           ),
           borderRadius: BorderRadius.circular(15),
         ),

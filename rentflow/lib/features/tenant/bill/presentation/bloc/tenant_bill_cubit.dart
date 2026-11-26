@@ -1,0 +1,57 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../domain/entities/tenant_bill_invoice.dart';
+import '../../domain/usecases/get_tenant_invoices.dart';
+
+/// `null` filter means all invoices.
+typedef TenantBillFilter = TenantBillStatus?;
+
+sealed class TenantBillState {
+  const TenantBillState();
+}
+
+class TenantBillLoading extends TenantBillState {
+  const TenantBillLoading();
+}
+
+class TenantBillFailure extends TenantBillState {
+  const TenantBillFailure();
+}
+
+class TenantBillLoaded extends TenantBillState {
+  const TenantBillLoaded(this.invoices, {this.filter});
+
+  final List<TenantBillInvoice> invoices;
+  final TenantBillFilter filter;
+
+  int count(TenantBillFilter status) => status == null
+      ? invoices.length
+      : invoices.where((item) => item.status == status).length;
+
+  List<TenantBillInvoice> get visible => filter == null
+      ? invoices
+      : invoices.where((item) => item.status == filter).toList();
+}
+
+class TenantBillCubit extends Cubit<TenantBillState> {
+  TenantBillCubit(this._getInvoices) : super(const TenantBillLoading());
+  final GetTenantInvoices _getInvoices;
+
+  Future<void> load(String tenantId) async {
+    emit(const TenantBillLoading());
+    try {
+      final invoices = await _getInvoices(tenantId);
+      if (!isClosed) emit(TenantBillLoaded(invoices));
+    } catch (error, stackTrace) {
+      addError(error, stackTrace);
+      if (!isClosed) emit(const TenantBillFailure());
+    }
+  }
+
+  void select(TenantBillFilter filter) {
+    final current = state;
+    if (current is TenantBillLoaded) {
+      emit(TenantBillLoaded(current.invoices, filter: filter));
+    }
+  }
+}

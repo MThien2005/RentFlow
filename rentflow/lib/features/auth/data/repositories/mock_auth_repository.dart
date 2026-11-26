@@ -16,10 +16,12 @@ class MockAuthRepository implements AuthRepository {
   Future<AuthUser> signIn({
     required String username,
     required String password,
+    required UserRole role,
   }) async {
     _currentUser = await _dataSource.signIn(
       username: username,
       password: password,
+      role: role,
     );
     return _currentUser!;
   }

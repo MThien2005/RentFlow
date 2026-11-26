@@ -30,11 +30,11 @@ class MockOwnerDashboardDataSource {
           status: 'Cần xử lý',
         ),
         OwnerTask(
-          kind: OwnerTaskKind.maintenance,
-          title: 'Yêu cầu sửa chữa',
-          summary: '2 yêu cầu mới',
-          count: 2,
-          status: 'Mới',
+          kind: OwnerTaskKind.vacantRooms,
+          title: 'Phòng trống',
+          summary: '4 phòng cần tạo hợp đồng',
+          count: 4,
+          status: 'Tạo hợp đồng',
         ),
         OwnerTask(
           kind: OwnerTaskKind.expiringContracts,

@@ -20,10 +20,14 @@ class AuthCubit extends Cubit<AuthState> {
     _ => null,
   };
 
-  Future<void> signIn(String username, String password) async {
+  Future<void> signIn(String username, String password, UserRole role) async {
     emit(const AuthLoading());
     try {
-      final user = await _signIn(username: username, password: password);
+      final user = await _signIn(
+        username: username,
+        password: password,
+        role: role,
+      );
       emit(AuthAuthenticated(user));
     } on AuthFailure catch (failure) {
       emit(AuthUnauthenticated(errorMessage: failure.message));

@@ -1,14 +1,57 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/auth/presentation/bloc/auth_cubit.dart';
+import 'manager_router.dart';
 import '../../features/auth/presentation/bloc/auth_state.dart';
 import '../../features/auth/domain/entities/auth_user.dart';
+import '../../features/auth/presentation/pages/account_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/dashboard_owner/presentation/pages/owner_dashboard_page.dart';
 import '../../features/dashboard_owner/presentation/pages/owner_placeholder_page.dart';
 import '../../features/property/presentation/pages/property_detail_page.dart';
 import '../../features/property/presentation/pages/property_management_page.dart';
+import '../../features/assignment/domain/repositories/manager_assignment_repository.dart';
+import '../../features/assignment/domain/usecases/manager_usecases.dart';
+import '../../features/assignment/presentation/bloc/manager_detail_cubit.dart';
+import '../../features/assignment/presentation/bloc/manager_form_cubit.dart';
+import '../../features/assignment/presentation/bloc/manager_list_cubit.dart';
+import '../../features/assignment/presentation/pages/manager_detail_page.dart';
+import '../../features/assignment/presentation/pages/manager_form_page.dart';
+import '../../features/assignment/presentation/pages/manager_form_route.dart';
+import '../../features/assignment/presentation/pages/manager_list_page.dart';
+import '../../features/bill/domain/repositories/owner_bill_repository.dart';
+import '../../features/bill/domain/usecases/owner_bill_usecases.dart';
+import '../../features/bill/presentation/bloc/owner_bill_detail_cubit.dart';
+import '../../features/bill/presentation/bloc/owner_bill_list_cubit.dart';
+import '../../features/bill/presentation/pages/owner_bill_detail_page.dart';
+import '../../features/bill/presentation/pages/owner_bill_list_page.dart';
+import '../../features/contract/domain/repositories/owner_contract_repository.dart';
+import '../../features/contract/domain/usecases/owner_contract_usecases.dart';
+import '../../features/contract/presentation/bloc/owner_contract_detail_cubit.dart';
+import '../../features/contract/presentation/bloc/owner_contract_list_cubit.dart';
+import '../../features/contract/presentation/pages/owner_contract_detail_page.dart';
+import '../../features/contract/presentation/pages/owner_contract_list_page.dart';
+import '../../features/maintenance/domain/repositories/owner_maintenance_repository.dart';
+import '../../features/maintenance/domain/usecases/owner_maintenance_usecases.dart';
+import '../../features/maintenance/presentation/bloc/owner_maintenance_detail_cubit.dart';
+import '../../features/maintenance/presentation/bloc/owner_maintenance_list_cubit.dart';
+import '../../features/maintenance/presentation/pages/owner_maintenance_detail_page.dart';
+import '../../features/maintenance/presentation/pages/owner_maintenance_list_page.dart';
+import '../../features/revenue/domain/usecases/get_revenue_report.dart';
+import '../../features/revenue/presentation/bloc/revenue_cubit.dart';
+import '../../features/revenue/presentation/pages/revenue_page.dart';
+import '../../features/renter/domain/repositories/renter_repository.dart';
+import '../../features/renter/domain/usecases/get_renter_detail.dart';
+import '../../features/renter/domain/usecases/get_renter_directory.dart';
+import '../../features/renter/domain/usecases/save_renter.dart';
+import '../../features/renter/presentation/bloc/renter_detail_cubit.dart';
+import '../../features/renter/presentation/bloc/renter_form_cubit.dart';
+import '../../features/renter/presentation/bloc/renter_list_cubit.dart';
+import '../../features/renter/presentation/pages/renter_detail_page.dart';
+import '../../features/renter/presentation/pages/renter_form_page.dart';
+import '../../features/renter/presentation/pages/renter_list_page.dart';
 import '../../features/room/presentation/pages/room_detail_page.dart';
 import '../../features/room/presentation/pages/room_list_page.dart';
 import '../../features/room/presentation/pages/add_room_page.dart';
@@ -21,6 +64,39 @@ import '../../features/service/presentation/pages/service_complete_page.dart';
 import '../../features/service/presentation/pages/service_detail_page.dart';
 import '../../features/service/presentation/pages/service_list_page.dart';
 import '../../features/service/presentation/pages/service_scope_page.dart';
+import '../../features/tenant/account/domain/repositories/tenant_account_repository.dart';
+import '../../features/tenant/account/domain/usecases/get_tenant_profile.dart';
+import '../../features/tenant/account/domain/usecases/set_tenant_notifications.dart';
+import '../../features/tenant/account/domain/usecases/update_tenant_profile.dart';
+import '../../features/tenant/account/presentation/bloc/tenant_account_cubit.dart';
+import '../../features/tenant/account/presentation/pages/tenant_account_page.dart';
+import '../../features/tenant/account/presentation/pages/tenant_profile_edit_page.dart';
+import '../../features/tenant/account/presentation/pages/tenant_settings_page.dart';
+import '../../features/tenant/maintenance/domain/entities/tenant_maintenance.dart';
+import '../../features/tenant/maintenance/domain/usecases/get_tenant_maintenance_requests.dart';
+import '../../features/tenant/maintenance/presentation/bloc/tenant_maintenance_list_cubit.dart';
+import '../../features/tenant/maintenance/presentation/pages/tenant_maintenance_detail_page.dart';
+import '../../features/tenant/maintenance/presentation/pages/tenant_maintenance_list_page.dart';
+import '../../features/tenant/maintenance/domain/repositories/tenant_maintenance_repository.dart';
+import '../../features/tenant/maintenance/domain/usecases/get_maintenance_rooms.dart';
+import '../../features/tenant/maintenance/domain/usecases/submit_maintenance_request.dart';
+import '../../features/tenant/maintenance/presentation/bloc/tenant_maintenance_cubit.dart';
+import '../../features/tenant/maintenance/presentation/pages/tenant_maintenance_create_page.dart';
+import '../../features/tenant/bill/domain/entities/tenant_bill_invoice.dart';
+import '../../features/tenant/bill/domain/repositories/tenant_bill_repository.dart';
+import '../../features/tenant/bill/domain/usecases/get_tenant_invoices.dart';
+import '../../features/tenant/bill/presentation/bloc/tenant_bill_cubit.dart';
+import '../../features/tenant/bill/presentation/pages/tenant_bill_detail_page.dart';
+import '../../features/tenant/bill/presentation/pages/tenant_bill_list_page.dart';
+import '../../features/tenant/contract/domain/entities/tenant_active_contract.dart';
+import '../../features/tenant/contract/domain/repositories/tenant_contract_repository.dart';
+import '../../features/tenant/contract/domain/usecases/get_active_tenant_contract.dart';
+import '../../features/tenant/contract/presentation/bloc/tenant_contract_cubit.dart';
+import '../../features/tenant/contract/presentation/pages/tenant_contract_detail_page.dart';
+import '../../features/tenant/contract/presentation/pages/tenant_contract_page.dart';
+import '../../features/tenant/dashboard/domain/repositories/tenant_dashboard_repository.dart';
+import '../../features/tenant/dashboard/presentation/bloc/tenant_dashboard_cubit.dart';
+import '../../features/tenant/dashboard/presentation/pages/tenant_dashboard_page.dart';
 import 'app_routes.dart';
 import 'owner_route_arguments.dart';
 import 'owner_sections.dart';
@@ -32,8 +108,222 @@ class AppRouter {
 
   Route<dynamic> onGenerateRoute(RouteSettings settings) {
     final routeName = settings.name ?? AppRoutes.login;
+    if (ManagerRouter.handles(routeName)) {
+      return ManagerRouter(authCubit).generate(settings);
+    }
     if (routeName == AppRoutes.login) {
       return _page(settings, (_) => const LoginPage());
+    }
+
+    if (routeName == AppRoutes.tenantContract) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantContractCubit(
+              GetActiveTenantContract(context.read<TenantContractRepository>()),
+            )..load(user!.id),
+            child: const TenantContractPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantAccount) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantAccountCubit(
+              GetTenantProfile(context.read<TenantAccountRepository>()),
+              UpdateTenantProfile(context.read<TenantAccountRepository>()),
+              SetTenantNotifications(context.read<TenantAccountRepository>()),
+            )..load(user!.id),
+            child: const TenantAccountPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantProfileEdit) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantAccountCubit(
+              GetTenantProfile(context.read<TenantAccountRepository>()),
+              UpdateTenantProfile(context.read<TenantAccountRepository>()),
+              SetTenantNotifications(context.read<TenantAccountRepository>()),
+            )..load(user!.id),
+            child: const TenantProfileEditPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantSettings) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantAccountCubit(
+              GetTenantProfile(context.read<TenantAccountRepository>()),
+              UpdateTenantProfile(context.read<TenantAccountRepository>()),
+              SetTenantNotifications(context.read<TenantAccountRepository>()),
+            )..load(user!.id),
+            child: const TenantSettingsPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantMaintenance) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantMaintenanceListCubit(
+              GetTenantMaintenanceRequests(
+                context.read<TenantMaintenanceRepository>(),
+              ),
+            )..load(user!.id),
+            child: const TenantMaintenanceListPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantMaintenanceDetail) {
+      final user = authCubit.currentUser;
+      final request = settings.arguments;
+      if (user?.role == UserRole.tenant &&
+          request is TenantMaintenanceRequest &&
+          request.tenantId == user!.id) {
+        return _page(
+          settings,
+          (_) => TenantMaintenanceDetailPage(request: request),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantMaintenanceCreate) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantMaintenanceCubit(
+              GetMaintenanceRooms(context.read<TenantMaintenanceRepository>()),
+              SubmitMaintenanceRequest(
+                context.read<TenantMaintenanceRepository>(),
+              ),
+            )..load(user!.id),
+            child: const TenantMaintenanceCreatePage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantBills) {
+      final user = authCubit.currentUser;
+      if (user?.role == UserRole.tenant) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantBillCubit(
+              GetTenantInvoices(context.read<TenantBillRepository>()),
+            )..load(user!.id),
+            child: const TenantBillListPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantBillDetail) {
+      final user = authCubit.currentUser;
+      final invoice = settings.arguments;
+      if (user?.role == UserRole.tenant &&
+          invoice is TenantBillInvoice &&
+          invoice.tenantId == user!.id) {
+        return _page(settings, (_) => TenantBillDetailPage(invoice: invoice));
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantContractDetail) {
+      final user = authCubit.currentUser;
+      final contract = settings.arguments;
+      if (user?.role == UserRole.tenant &&
+          contract is TenantActiveContract &&
+          contract.representativeTenantId == user!.id) {
+        return _page(
+          settings,
+          (_) => TenantContractDetailPage(contract: contract),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantHome) {
+      if (authCubit.currentUser?.role == UserRole.tenant) {
+        final user = authCubit.currentUser!;
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) =>
+                TenantDashboardCubit(context.read<TenantDashboardRepository>())
+                  ..load(user.id),
+            child: const TenantDashboardPage(),
+          ),
+        );
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
     }
 
     if (authCubit.state is! AuthAuthenticated ||
@@ -41,6 +331,23 @@ class AppRouter {
       return _page(
         RouteSettings(name: AppRoutes.login),
         (_) => const LoginPage(),
+      );
+    }
+
+    if (routeName == AppRoutes.profile) {
+      final user = authCubit.currentUser!;
+      return _page(
+        settings,
+        (context) => AccountPage(
+          user: user,
+          onSignOut: () async {
+            await authCubit.signOut();
+            if (!context.mounted) return;
+            Navigator.of(
+              context,
+            ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+          },
+        ),
       );
     }
 
@@ -98,6 +405,205 @@ class AppRouter {
       final roomId = args is RoomFormRouteArguments ? args.roomId : '';
       return _page(settings, (_) => UpdateRoomStatusPage(roomId: roomId));
     }
+    if (routeName == AppRoutes.managers) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => ManagerListCubit(
+            GetManagers(context.read<ManagerAssignmentRepository>()),
+            authCubit.currentUser!,
+          )..load(),
+          child: const ManagerListPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.managerDetails) {
+      final id = settings.arguments is String
+          ? settings.arguments! as String
+          : '';
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) {
+            final repository = context.read<ManagerAssignmentRepository>();
+            return ManagerDetailCubit(
+              getManager: GetManager(repository),
+              getManagers: GetManagers(repository),
+              setStatus: SetManagerStatus(repository),
+              changeProperty: ChangeManagerProperty(repository),
+              actor: authCubit.currentUser!,
+              managerId: id,
+            )..load();
+          },
+          child: const ManagerDetailPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.managerForm) {
+      final args = settings.arguments is ManagerFormRouteArguments
+          ? settings.arguments! as ManagerFormRouteArguments
+          : const ManagerFormRouteArguments();
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) {
+            final repository = context.read<ManagerAssignmentRepository>();
+            return ManagerFormCubit(
+              mode: args.mode,
+              getManager: GetManager(repository),
+              getManagers: GetManagers(repository),
+              createManager: CreateManager(repository),
+              updateInfo: UpdateManagerInfo(repository),
+              updatePermissions: UpdateManagerPermissions(repository),
+              actor: authCubit.currentUser!,
+              managerId: args.managerId,
+            )..load();
+          },
+          child: const ManagerFormPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.contracts) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => OwnerContractListCubit(
+            GetOwnerContracts(context.read<OwnerContractRepository>()),
+          )..load(),
+          child: const OwnerContractListPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.contractDetails) {
+      final id = settings.arguments is String
+          ? settings.arguments! as String
+          : '';
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => OwnerContractDetailCubit(
+            GetOwnerContract(context.read<OwnerContractRepository>()),
+            id,
+          )..load(),
+          child: const OwnerContractDetailPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.bills) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => OwnerBillListCubit(
+            GetOwnerBills(context.read<OwnerBillRepository>()),
+          )..load(),
+          child: const OwnerBillListPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.billDetails) {
+      final id = settings.arguments is String
+          ? settings.arguments! as String
+          : '';
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) {
+            final repository = context.read<OwnerBillRepository>();
+            return OwnerBillDetailCubit(
+              getBill: GetOwnerBill(repository),
+              markPaid: MarkOwnerBillPaid(repository),
+              invoiceId: id,
+            )..load();
+          },
+          child: const OwnerBillDetailPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.maintenance) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => OwnerMaintenanceListCubit(
+            GetOwnerRepairs(context.read<OwnerMaintenanceRepository>()),
+          )..load(),
+          child: const OwnerMaintenanceListPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.maintenanceDetails) {
+      final id = settings.arguments is String
+          ? settings.arguments! as String
+          : '';
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) {
+            final repository = context.read<OwnerMaintenanceRepository>();
+            return OwnerMaintenanceDetailCubit(
+              getRepair: GetOwnerRepair(repository),
+              updateStatus: UpdateOwnerRepairStatus(repository),
+              requestId: id,
+            )..load();
+          },
+          child: const OwnerMaintenanceDetailPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.revenue) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => RevenueCubit(
+            GetRevenueReport(context.read<OwnerBillRepository>()),
+          )..load(),
+          child: const RevenuePage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.tenants) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => RenterListCubit(
+            GetRenterDirectory(context.read<RenterRepository>()),
+          )..load(),
+          child: const RenterListPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.renterDetails) {
+      final renterId = settings.arguments is String
+          ? settings.arguments as String
+          : '';
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => RenterDetailCubit(
+            GetRenterDetail(context.read<RenterRepository>()),
+          )..load(renterId),
+          child: RenterDetailPage(renterId: renterId),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.renterForm) {
+      final args = settings.arguments;
+      final renterId = args is RenterFormRouteArguments ? args.renterId : null;
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) {
+            final repository = context.read<RenterRepository>();
+            return RenterFormCubit(
+              getDirectory: GetRenterDirectory(repository),
+              getDetail: GetRenterDetail(repository),
+              saveRenter: SaveRenter(repository),
+              renterId: renterId,
+            )..load();
+          },
+          child: const RenterFormPage(),
+        ),
+      );
+    }
     if (routeName == AppRoutes.services) {
       return _page(settings, (_) => const ServiceListPage());
     }
@@ -135,7 +641,6 @@ class AppRouter {
       );
     }
 
-    final user = authCubit.currentUser!;
     final section =
         OwnerSections.byRoute[routeName] ??
         const OwnerSection(
@@ -144,26 +649,83 @@ class AppRouter {
           description: 'Đường dẫn này chưa được khai báo trong RentFlow.',
           icon: Icons.error_outline_rounded,
         );
-    return _page(
-      settings,
-      (context) => OwnerPlaceholderPage(
-        section: section,
-        user: user,
-        onSignOut: () async {
-          await authCubit.signOut();
-          if (!context.mounted) return;
-          Navigator.of(
-            context,
-          ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-        },
-      ),
-    );
+    return _page(settings, (context) => OwnerPlaceholderPage(section: section));
   }
 
   Route<dynamic> _page(RouteSettings settings, WidgetBuilder builder) {
+    if (_isOwnerTabRoute(settings.name)) {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        return _OwnerTabCupertinoRoute<void>(
+          settings: settings,
+          builder: builder,
+        );
+      }
+      return _OwnerTabMaterialRoute<void>(settings: settings, builder: builder);
+    }
+
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       return CupertinoPageRoute<void>(settings: settings, builder: builder);
     }
     return MaterialPageRoute<void>(settings: settings, builder: builder);
+  }
+
+  bool _isOwnerTabRoute(String? routeName) => const {
+    AppRoutes.ownerDashboard,
+    AppRoutes.houses,
+    AppRoutes.rooms,
+    AppRoutes.services,
+    AppRoutes.more,
+  }.contains(routeName);
+}
+
+class _OwnerTabCupertinoRoute<T> extends CupertinoPageRoute<T> {
+  _OwnerTabCupertinoRoute({required super.settings, required super.builder});
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 320);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
+}
+
+class _OwnerTabMaterialRoute<T> extends MaterialPageRoute<T> {
+  _OwnerTabMaterialRoute({required super.settings, required super.builder});
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 220);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 180);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
   }
 }

@@ -1,11 +1,394 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rentflow/app/router/app_routes.dart';
 import 'package:rentflow/app/theme/app_theme.dart';
+import 'package:rentflow/features/dashboard_owner/presentation/widgets/owner_list_widgets.dart';
 import 'package:rentflow/features/auth/presentation/widgets/rentflow_logo.dart';
 import 'package:rentflow/features/property/presentation/widgets/property_editor_dialog.dart';
 import 'package:rentflow/main.dart';
 
 void main() {
+  testWidgets('owner can add a renter into a vacant room', (tester) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    Navigator.of(
+      tester.element(find.byType(Scaffold).first),
+    ).pushNamed('/owner/tenants');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Thêm người thuê'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Thêm người thuê'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Thêm người thuê'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng nhập họ và tên.'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Trịnh Minh Tuấn');
+    await tester.enterText(fields.at(1), '0911222333');
+    await tester.enterText(fields.at(2), 'tuan@gmail.com');
+    await tester.enterText(fields.at(3), '079123456789');
+    await tester.enterText(fields.at(4), 'Nghệ An');
+    await tester.tap(find.text('Chọn ngày sinh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Phòng trống'));
+    await tester.tap(find.text('Phòng trống'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('A102').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Thêm người thuê'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Thêm người thuê'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Quản lý người thuê'), findsOneWidget);
+    expect(find.text('Tất cả (23)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'owner renter management lists, filters, opens detail and forms',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chủ nhà / Quản lý'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+      await tester.tap(find.text('Dùng tài khoản demo'));
+      await tester.pump();
+      await tester.tap(find.text('Đăng nhập').last);
+      await tester.pumpAndSettle();
+      Navigator.of(
+        tester.element(find.byType(Scaffold).first),
+      ).pushNamed('/owner/tenants');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quản lý người thuê'), findsOneWidget);
+      expect(find.text('Tất cả (22)'), findsOneWidget);
+      expect(find.text('Đã rời đi (2)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Đã rời đi (2)'));
+      await tester.tap(find.text('Đã rời đi (2)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đỗ Đức Anh'), findsOneWidget);
+      expect(find.text('Nguyễn Văn An'), findsNothing);
+      await tester.ensureVisible(find.text('Tất cả (22)'));
+      await tester.tap(find.text('Tất cả (22)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'văn an');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nguyễn Văn An'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chi tiết người thuê'), findsOneWidget);
+      expect(find.text('Thông tin cá nhân'), findsOneWidget);
+      expect(find.text('Nhắn tin'), findsOneWidget);
+      await tester.tap(find.text('Hợp đồng'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gia hạn hợp đồng'), findsOneWidget);
+      expect(find.text('Nhắn tin'), findsNothing);
+      await tester.tap(find.text('Thanh toán'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã thanh toán'), findsWidgets);
+      await tester.tap(find.text('Lịch sử'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ký hợp đồng'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Chỉnh sửa'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '');
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vui lòng nhập họ và tên.'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Nguyễn Văn Bảo',
+      );
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nguyễn Văn Bảo'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('tenant account opens profile edit and settings and signs out', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Cá nhân'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn Văn A'), findsOneWidget);
+    expect(find.text('Người thuê'), findsOneWidget);
+    await tester.tap(find.text('Thông tin cá nhân'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chỉnh sửa thông tin'), findsOneWidget);
+    expect(find.text('Khác'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.enterText(find.byType(TextField).at(1), '123');
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng nhập họ và tên.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Nguyễn Văn B');
+    await tester.enterText(find.byType(TextField).at(1), '0987654321');
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn Văn B'), findsOneWidget);
+    await tester.tap(find.text('Cài đặt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phiên bản ứng dụng'), findsOneWidget);
+    expect(find.text('v1.0.0'), findsOneWidget);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Đăng xuất'));
+    await tester.tap(find.text('Đăng xuất'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng nhập'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tenant maintenance form validates, limits images and submits', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Yêu cầu'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tất cả (5)'), findsOneWidget);
+    expect(find.text('Đang xử lý (2)'), findsOneWidget);
+    await tester.tap(find.text('Rò rỉ vòi nước'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết yêu cầu'), findsOneWidget);
+    expect(find.text('Tiến độ xử lý'), findsOneWidget);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tạo yêu cầu mới'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gửi yêu cầu'), findsOneWidget);
+    expect(find.text('0/500'), findsOneWidget);
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng nhập mô tả sự cố.'), findsOneWidget);
+    await tester.tap(find.text('Điện'));
+    await tester.enterText(find.byType(TextField), 'Mất điện ổ cắm');
+    await tester.pump();
+    expect(find.text('14/500'), findsOneWidget);
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã gửi yêu cầu sửa chữa thành công.'), findsOneWidget);
+    expect(find.text('Tất cả (6)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tenant bills list filters and opens invoice detail', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Hóa đơn'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Quản lý hóa đơn'), findsOneWidget);
+    expect(find.textContaining('Theo dõi và thanh toán'), findsNothing);
+    expect(find.text('Tất cả (6)'), findsOneWidget);
+    expect(find.text('Đã thanh toán (4)'), findsOneWidget);
+    await tester.tap(find.text('Chưa thanh toán (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hóa đơn tháng 11/2026'), findsOneWidget);
+    expect(find.text('Hóa đơn tháng 10/2026'), findsNothing);
+    await tester.tap(find.text('Hóa đơn tháng 11/2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết hóa đơn'), findsOneWidget);
+    expect(find.text('Thanh toán ngay'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'tenant dashboard fits a compact dark screen and explains placeholders',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+      await tester.tap(find.text('Dùng tài khoản demo'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Đăng nhập').last);
+      await tester.tap(find.text('Đăng nhập').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Phòng A302'), findsOneWidget);
+      expect(find.text('Nhà trọ An Phúc'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Xem chi tiết'));
+      expect(find.text('#HD0018'), findsOneWidget);
+      await tester.tap(find.text('Xem chi tiết'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hợp đồng thuê'), findsNothing);
+      expect(find.text('Hợp đồng #HD0018'), findsOneWidget);
+      expect(find.text('Đang hiệu lực'), findsOneWidget);
+      expect(find.text('Đã hết hạn'), findsNothing);
+      await tester.ensureVisible(find.text('Xem chi tiết'));
+      await tester.tap(find.text('Xem chi tiết'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chi tiết hợp đồng'), findsOneWidget);
+      expect(find.text('Nguyễn Văn A'), findsOneWidget);
+      expect(find.text('Chưa chuyển đi'), findsOneWidget);
+      expect(find.text('Hợp đồng dữ liệu mẫu của RentFlow'), findsOneWidget);
+      await tester.dragUntilVisible(
+        find.text('Người tạo hợp đồng'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -100),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Tải hợp đồng'));
+      await tester.tap(find.text('Tải hợp đồng'));
+      await tester.pump();
+      expect(find.text('Tải hợp đồng đang được xây dựng.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phòng đang thuê'), findsOneWidget);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'tenant demo follows the selected role and cannot open Owner routes',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+
+      Semantics role(String label) => tester.widget<Semantics>(
+        find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == label,
+        ),
+      );
+
+      const tenant = 'Người thuê (Tenant)';
+      const owner = 'Chủ nhà / Quản lý (Owner / Manager)';
+      expect(role(tenant).properties.selected, isTrue);
+      expect(role(owner).properties.selected, isFalse);
+
+      await tester.tap(find.text('Chủ nhà / Quản lý'));
+      await tester.pumpAndSettle();
+      expect(role(tenant).properties.selected, isFalse);
+      expect(role(owner).properties.selected, isTrue);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Chuyển sang giao diện sáng'));
+      await tester.pumpAndSettle();
+      expect(role(owner).properties.selected, isTrue);
+      await tester.tap(find.text('Người thuê'));
+      await tester.pumpAndSettle();
+      expect(role(tenant).properties.selected, isTrue);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(430, 932);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+      expect(find.text('tenant123 / tenant123'), findsOneWidget);
+      await tester.tap(find.text('Dùng tài khoản demo'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Đăng nhập').last);
+      await tester.tap(find.text('Đăng nhập').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Phòng A302'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 780);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(430, 932);
+      await tester.pumpAndSettle();
+      final context = tester.element(find.text('Phòng A302'));
+      Navigator.of(context).pushNamed(AppRoutes.ownerDashboard);
+      await tester.pumpAndSettle();
+      expect(find.text('Chủ sở hữu!'), findsNothing);
+      expect(find.text('Chào mừng!'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Chào mừng!'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tài khoản'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đăng xuất'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chào mừng!'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'property editor has a premium compact header and floor control',
     (tester) async {
@@ -97,6 +480,9 @@ void main() {
     );
     expect((wordmarkSpans[1] as TextSpan).style?.color, RentFlowPalette.accent);
 
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -191,6 +577,9 @@ void main() {
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -220,6 +609,9 @@ void main() {
 
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Chủ nhà / Quản lý'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dùng tài khoản demo'));
       await tester.tap(find.text('Dùng tài khoản demo'));
       await tester.pump();
       await tester.tap(find.text('Đăng nhập').last);
@@ -255,6 +647,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -294,6 +689,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -324,6 +722,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -353,6 +754,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -393,6 +797,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -422,6 +829,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -451,6 +861,9 @@ void main() {
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
     await tester.pump();
     await tester.tap(find.text('Đăng nhập').last);
@@ -472,5 +885,102 @@ void main() {
     expect(find.text('OCCUPIED – Đang thuê'), findsOneWidget);
     expect(find.text('AVAILABLE – Trống'), findsOneWidget);
     expect(find.text('MAINTENANCE – Bảo trì'), findsOneWidget);
+  });
+
+  testWidgets('owner contracts, bills, maintenance and revenue screens work', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    final navigator = Navigator.of(tester.element(find.byType(Scaffold).first));
+
+    navigator.pushNamed('/owner/revenue');
+    await tester.pumpAndSettle();
+    expect(find.text('Quản lý doanh thu'), findsOneWidget);
+    expect(find.text('Doanh thu thực thu'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Năm nay'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    navigator.pushNamed('/owner/bills');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.widgetWithText(ChoiceChip, 'Đã thanh toán'),
+    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Đã thanh toán'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(OwnerListTile).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết hóa đơn'), findsOneWidget);
+    expect(find.text('Chi tiết thanh toán'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    navigator.pushNamed('/owner/contracts');
+    await tester.pumpAndSettle();
+    expect(find.text('Đang hiệu lực'), findsWidgets);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    navigator.pushNamed('/owner/maintenance');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Đã từ chối'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Đã từ chối'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('B204'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner manager list opens detail and the add wizard', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chủ nhà / Quản lý'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    final navigator = Navigator.of(tester.element(find.byType(Scaffold).first));
+
+    navigator.pushNamed('/owner/managers');
+    await tester.pumpAndSettle();
+    expect(find.text('Trần Văn Nam'), findsOneWidget);
+    await tester.tap(find.text('Trần Văn Nam'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết quản lý viên'), findsOneWidget);
+    expect(find.text('Quản lý phòng'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Thêm quản lý viên'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Tiếp tục'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email không hợp lệ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

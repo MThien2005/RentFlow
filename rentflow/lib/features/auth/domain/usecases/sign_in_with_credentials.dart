@@ -6,7 +6,15 @@ class SignInWithCredentials {
 
   final AuthRepository _repository;
 
-  Future<AuthUser> call({required String username, required String password}) {
-    return _repository.signIn(username: username, password: password);
+  Future<AuthUser> call({
+    required String username,
+    required String password,
+    required UserRole role,
+  }) {
+    return _repository.signIn(
+      username: username,
+      password: password,
+      role: role,
+    );
   }
 }

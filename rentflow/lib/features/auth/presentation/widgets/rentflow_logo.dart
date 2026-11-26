@@ -17,9 +17,7 @@ class RentFlowLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rentColor = lightOnDark
-        ? Colors.white
-        : RentFlowPalette.lightText;
+    final rentColor = lightOnDark ? Colors.white : RentFlowPalette.lightText;
     final flowColor = lightOnDark
         ? const Color(0xFF3CD7C0)
         : RentFlowPalette.accent;

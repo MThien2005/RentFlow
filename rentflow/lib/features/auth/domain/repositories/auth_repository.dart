@@ -3,7 +3,11 @@ import '../entities/auth_user.dart';
 abstract interface class AuthRepository {
   AuthUser? get currentUser;
 
-  Future<AuthUser> signIn({required String username, required String password});
+  Future<AuthUser> signIn({
+    required String username,
+    required String password,
+    required UserRole role,
+  });
 
   Future<void> signOut();
 }
