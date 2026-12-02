@@ -13,6 +13,7 @@ import 'package:rentflow/features/auth/domain/usecases/sign_out.dart';
 import 'package:rentflow/features/auth/presentation/bloc/auth_cubit.dart';
 import 'package:rentflow/features/auth/presentation/pages/login_page.dart';
 import 'package:rentflow/main.dart';
+import '../../support/mock_property_injection.dart';
 
 void main() {
   test('demo credentials must match the selected role', () async {
@@ -45,7 +46,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Ghi nhớ đăng nhập'), findsNothing);
@@ -63,7 +70,7 @@ void main() {
             widget is RichText &&
             widget.text.toPlainText().contains('Chưa khả dụng'),
       ),
-      findsNWidgets(2),
+      findsOneWidget,
     );
     expect(find.text('Email hoặc số điện thoại'), findsOneWidget);
     expect(find.text('Mật khẩu'), findsOneWidget);
@@ -134,7 +141,7 @@ void main() {
 
     expect(find.text('Chào mừng!'), findsOneWidget);
     expect(find.text('Đăng nhập'), findsWidgets);
-    expect(find.text('Đăng ký'), findsOneWidget);
+    expect(find.text('Đăng ký ngay'), findsOneWidget);
     expect(find.byType(CupertinoTextField), findsNWidgets(2));
     expect(tester.takeException(), isNull);
 
@@ -159,7 +166,13 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPadding);
 
-        await tester.pumpWidget(const MyApp());
+        await tester.pumpWidget(
+          MyApp(
+            authRepository: MockAuthRepository(),
+            propertyRepositoryBuilder: mockPropertyRepository,
+            restoreSession: false,
+          ),
+        );
         await tester.pumpAndSettle();
         if (light) {
           await tester.tap(find.byTooltip('Chuyển sang giao diện sáng'));
@@ -176,6 +189,60 @@ void main() {
     );
   }
 
+  testWidgets('registration form validates and never claims signup succeeded', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        restoreSession: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Đăng ký ngay'));
+    await tester.tap(find.text('Đăng ký ngay'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tạo tài khoản mới'), findsOneWidget);
+    expect(find.text('Đăng nhập / Đăng ký'), findsNothing);
+    expect(
+      find.text('Đăng ký chưa được kết nối. Thông tin chưa được lưu.'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Tạo tài khoản'));
+    await tester.tap(find.text('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng nhập họ và tên.'), findsOneWidget);
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Nguyễn Minh Anh');
+    await tester.enterText(fields.at(1), 'minhanh@example.com');
+    await tester.enterText(fields.at(2), 'password123');
+    await tester.enterText(fields.at(3), 'different123');
+    expect(find.text('Mật khẩu xác nhận chưa khớp.'), findsOneWidget);
+    await tester.enterText(fields.at(3), 'password123');
+    await tester.ensureVisible(find.text('Tạo tài khoản'));
+    await tester.tap(find.text('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Đăng ký chưa được kết nối. Thông tin chưa được lưu.'),
+      findsNWidgets(2),
+    );
+    expect(find.text('Chào mừng!'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa có tài khoản?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows validation, loading, auth error, and successful sign-in', (
     tester,
   ) async {
@@ -184,7 +251,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
 
     final submit = find.text('Đăng nhập').last;
@@ -207,7 +280,7 @@ void main() {
     await tester.ensureVisible(find.text('Đăng nhập').last);
     await tester.tap(find.text('Đăng nhập').last);
     await tester.pump();
-    expect(find.text('Đang đăng nhập'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(
@@ -220,7 +293,7 @@ void main() {
     await tester.ensureVisible(find.text('Đăng nhập').last);
     await tester.tap(find.text('Đăng nhập').last);
     await tester.pump();
-    expect(find.text('Đang đăng nhập'), findsOneWidget);
+    expect(find.text('Đang xử lý'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 

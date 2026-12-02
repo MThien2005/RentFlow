@@ -2,7 +2,7 @@ import '../../domain/entities/auth_user.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/mock_auth_data_source.dart';
 
-class MockAuthRepository implements AuthRepository {
+class MockAuthRepository extends AuthRepository {
   MockAuthRepository({MockAuthDataSource? dataSource})
     : _dataSource = dataSource ?? MockAuthDataSource();
 

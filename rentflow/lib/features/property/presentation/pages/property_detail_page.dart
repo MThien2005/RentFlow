@@ -12,6 +12,7 @@ import '../../../room/presentation/widgets/room_editor_dialog.dart';
 import '../../../room/presentation/widgets/room_ui.dart';
 import '../../domain/entities/property_portfolio.dart';
 import '../bloc/property_cubit.dart';
+import '../bloc/property_state.dart';
 import '../widgets/property_editor_dialog.dart';
 import '../widgets/property_ui.dart';
 
@@ -83,6 +84,68 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
                     if (snapshot.hasError || detail == null) {
                       return _PropertyDetailError(
                         onBack: () => Navigator.of(context).maybePop(),
+                        onRetry: _reload,
+                      );
+                    }
+                    if (!detail.businessDataAvailable) {
+                      final property = detail.summary.property;
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _PropertyIdentity(detail: detail),
+                            const SizedBox(height: 16),
+                            RoomPanel(
+                              child: Column(
+                                children: [
+                                  PropertyDetailLine(
+                                    icon: Icons.notes_outlined,
+                                    label: 'Mô tả',
+                                    value: property.note?.isNotEmpty == true
+                                        ? property.note!
+                                        : 'Chưa cập nhật',
+                                  ),
+                                  PropertyDetailLine(
+                                    icon: Icons.layers_outlined,
+                                    label: 'Số tầng',
+                                    value: property.floorCount == null
+                                        ? 'Chưa cập nhật'
+                                        : '${property.floorCount} tầng',
+                                  ),
+                                  PropertyDetailLine(
+                                    icon: Icons.calendar_month_outlined,
+                                    label: 'Ngày tạo',
+                                    value: property.createdAt == null
+                                        ? 'Chưa cập nhật'
+                                        : formatDate(property.createdAt!),
+                                  ),
+                                  const PropertyDetailLine(
+                                    icon: Icons.bed_outlined,
+                                    label: 'Tổng số phòng',
+                                    value: 'Chưa khả dụng',
+                                    isLast: true,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            BlocBuilder<PropertyCubit, PropertyState>(
+                              builder: (context, state) => FilledButton.icon(
+                                onPressed:
+                                    state is PropertyLoaded && state.submitting
+                                    ? null
+                                    : () => _editProperty(detail),
+                                icon: const Icon(Icons.edit_outlined),
+                                label: Text(
+                                  state is PropertyLoaded && state.submitting
+                                      ? 'Đang lưu...'
+                                      : 'Chỉnh sửa nhà trọ',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       );
                     }
                     return _PropertyDetailContent(
@@ -108,22 +171,30 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              height: 76,
-              child: _PropertyQuickActions(
-                onManageRooms: () async {
-                  final detail = await _detailFuture;
-                  if (detail != null) _manageRooms(detail);
-                },
-                onAddRoom: () async {
-                  final detail = await _detailFuture;
-                  if (detail != null) await _addRoom(detail);
-                },
-                onCreateContract: () async {
-                  final detail = await _detailFuture;
-                  if (detail != null) await _createContract(detail);
-                },
-              ),
+            FutureBuilder<PropertyDetail?>(
+              future: _detailFuture,
+              builder: (context, snapshot) {
+                if (snapshot.data?.businessDataAvailable != true) {
+                  return const SizedBox.shrink();
+                }
+                return SizedBox(
+                  height: 76,
+                  child: _PropertyQuickActions(
+                    onManageRooms: () async {
+                      final detail = await _detailFuture;
+                      if (detail != null) _manageRooms(detail);
+                    },
+                    onAddRoom: () async {
+                      final detail = await _detailFuture;
+                      if (detail != null) await _addRoom(detail);
+                    },
+                    onCreateContract: () async {
+                      final detail = await _detailFuture;
+                      if (detail != null) await _createContract(detail);
+                    },
+                  ),
+                );
+              },
             ),
             const OwnerBottomNavigation(selectedIndex: 1),
           ],
@@ -133,6 +204,8 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
   }
 
   Future<void> _showMenu() async {
+    final state = context.read<PropertyCubit>().state;
+    if (state is PropertyLoaded && state.submitting) return;
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: RoomPalette.of(context).surface,
@@ -157,14 +230,21 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
                 color: RoomPalette.of(context).red,
               ),
               title: const Text('Xóa nhà trọ'),
-              onTap: () => Navigator.pop(sheetContext, 'delete'),
+              subtitle: const Text('Tạm thời chưa khả dụng'),
+              enabled: false,
             ),
           ],
         ),
       ),
     );
     if (!mounted) return;
-    final detail = await _detailFuture;
+    PropertyDetail? detail;
+    try {
+      detail = await _detailFuture;
+    } catch (error) {
+      if (mounted) _showMessage('Không thể tải nhà trọ: $error');
+      return;
+    }
     if (detail == null) return;
     if (action == 'edit') await _editProperty(detail);
     if (action == 'delete') await _deleteProperty(detail);
@@ -484,6 +564,19 @@ class _PropertyGalleryState extends State<_PropertyGallery> {
   @override
   Widget build(BuildContext context) {
     final photos = widget.property.photoAssets;
+    if (photos.isEmpty) {
+      return SizedBox(
+        height: 166,
+        child: ColoredBox(
+          color: RoomPalette.of(context).surfaceRaised,
+          child: Icon(
+            Icons.apartment_rounded,
+            size: 44,
+            color: RoomPalette.of(context).muted,
+          ),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(17),
       child: SizedBox(
@@ -797,7 +890,9 @@ class _OverviewTab extends StatelessWidget {
               PropertyDetailLine(
                 icon: Icons.layers_outlined,
                 label: 'Số tầng',
-                value: '${property.floorCount} tầng',
+                value: property.floorCount == null
+                    ? 'Chưa cập nhật'
+                    : '${property.floorCount} tầng',
               ),
               PropertyDetailLine(
                 icon: Icons.bed_outlined,
@@ -807,7 +902,9 @@ class _OverviewTab extends StatelessWidget {
               PropertyDetailLine(
                 icon: Icons.calendar_month_outlined,
                 label: 'Ngày tạo',
-                value: formatDate(property.createdAt),
+                value: property.createdAt == null
+                    ? 'Chưa cập nhật'
+                    : formatDate(property.createdAt!),
                 isLast: true,
               ),
             ],
@@ -1083,7 +1180,7 @@ class _RoomsTab extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${room.floor} tầng · ${room.areaSqm.toStringAsFixed(0)} m²',
+                              '${room.floor == null ? 'Chưa cập nhật tầng' : 'Tầng ${room.floor}'} · ${room.areaSqm.toStringAsFixed(0)} m²',
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     color: RoomPalette.of(context).secondary,
@@ -1438,7 +1535,7 @@ class _VacantRoomPicker extends StatelessWidget {
                 ),
                 title: Text(room.code),
                 subtitle: Text(
-                  '${room.floor} tầng · ${formatVnd(room.rentVnd)} đ/tháng',
+                  '${room.floor == null ? 'Chưa cập nhật tầng' : 'Tầng ${room.floor}'} · ${formatVnd(room.rentVnd)} đ/tháng',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => onSelect(room),
@@ -1451,9 +1548,10 @@ class _VacantRoomPicker extends StatelessWidget {
 }
 
 class _PropertyDetailError extends StatelessWidget {
-  const _PropertyDetailError({required this.onBack});
+  const _PropertyDetailError({required this.onBack, required this.onRetry});
 
   final VoidCallback onBack;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -1474,6 +1572,7 @@ class _PropertyDetailError extends StatelessWidget {
               style: TextStyle(color: RoomPalette.of(context).secondary),
             ),
             const SizedBox(height: 12),
+            FilledButton(onPressed: onRetry, child: const Text('Thử lại')),
             TextButton(onPressed: onBack, child: const Text('Quay lại')),
           ],
         ),

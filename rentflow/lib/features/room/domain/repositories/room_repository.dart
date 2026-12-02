@@ -30,7 +30,12 @@ abstract interface class RoomRepository {
     required String note,
   });
 
-  Future<InvoiceRecord> createInvoice(String roomId);
+  Future<InvoiceRecord> createInvoice(
+    String roomId, {
+    String? billingPeriod,
+    DateTime? dueDate,
+    List<InvoiceChargeRecord> charges = const [],
+  });
 
   Future<InvoiceRecord> markInvoicePaid(String invoiceId);
 

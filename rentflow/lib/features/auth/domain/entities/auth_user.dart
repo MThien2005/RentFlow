@@ -1,5 +1,7 @@
 enum UserRole { owner, manager, tenant }
 
+enum AuthAccess { business, tenantLinkPending }
+
 extension UserRoleLabel on UserRole {
   String get label => switch (this) {
     UserRole.owner => 'Chủ sở hữu',
@@ -14,10 +16,12 @@ class AuthUser {
     required this.username,
     required this.displayName,
     required this.role,
+    this.access = AuthAccess.business,
   });
 
   final String id;
   final String username;
   final String displayName;
   final UserRole role;
+  final AuthAccess access;
 }

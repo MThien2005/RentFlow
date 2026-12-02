@@ -48,6 +48,15 @@ The authentication screen is implemented under
 `features/auth/presentation/`. The app-wide light/dark mode is managed by
 `app/theme/app_theme_cubit.dart`.
 
+Owner Property uses `FirestorePropertyRepository`, backed by the shared
+Firestore data source. It queries `Properties.owner_id` using the current
+Firebase Auth UID and resets its Cubit when the auth session changes. Property
+screens do not read room or other business data and show room counts as
+unavailable. Room and Owner dashboard repositories remain mock. The local
+property/room Rules have not been deployed: production access to these
+collections remains denied until a separately approved deployment. The local
+Rules deny property and room deletion pending a safe deletion workflow.
+
 ## Features and related data tables
 
 | Feature | Related tables |
@@ -79,17 +88,41 @@ Keep framework and storage details in `data`. The `domain` layer should not
 depend on Flutter or on a specific backend. BLoC/Cubit calls use cases, while
 the data repositories implement the interfaces declared in the domain layer.
 
-## Current demo flow
+## Current authentication flow
 
+- Firebase Core is initialized at startup on Android and iOS using the
+  FlutterFire-generated configuration for `rentflow-2026`. Explicit debug-only
+  `FIREBASE_EMULATORS=true` instead selects `demo-rentflow` and local Auth
+  and Firestore emulators; the host can be supplied with
+  `FIREBASE_EMULATOR_HOST`. Outside Auth and Property, feature repositories
+  remain mock.
+- `functions/` contains older, undeployed callable prototypes, retained for
+  reference but not used by Flutter Auth. The Spark flow uses Firestore
+  Security Rules and an atomic client batch, with registration disabled until
+  an administrator has protected legacy identities and enabled the setting.
+  Manager provisioning, assignment authorization, and Tenant linking are
+  not implemented.
 - `app/router/AppRouter` is the single named-route entry point. Owner routes are
   guarded by the authenticated owner state in `AuthCubit`.
-- `features/auth` exposes an `AuthRepository` contract. The current
-  `MockAuthRepository` validates the local demo credentials and can later be
-  replaced by a Firebase-backed repository without changing the login UI.
-  The Owner demo is `admin123` / `admin123`; the Tenant demo is
-  `tenant123` / `tenant123`. The selected role must match the demo account.
-  Tenant sign-in opens `features/tenant/dashboard/`; Tenant sessions cannot
-  navigate to Owner routes.
+- `features/auth` uses `FirebaseAuthRepository` in the application and retains
+  `MockAuthRepository` for explicitly injected tests. Profile access is
+  read from Firestore, not from the selected login tab. The Firebase
+  repository permits Owner business access and exposes unlinked Tenants only
+  to a waiting screen. Manager and Tenant linked business access remain blocked
+  until real authorization and linkage are implemented.
+- During a new registration, the entered details stay in memory while email
+  verification is pending. The app periodically reloads that same Firebase
+  user and, once verified, atomically creates a User, UID mapping and email
+  reservation; a Tenant also receives a pending Tenant document. Owner
+  registration uses the same schema with an empty phone number and no Tenant
+  document. Firestore Rules permit a self-declared Owner only when the separate
+  `AuthRegistrationSettings/owner` switch is enabled. These Rules and the
+  enabled switch were verified on production; a real registration has not
+  yet been tested there. Existing roles cannot be changed by clients. If the process
+  is closed, no draft is persisted; recovery requires entering the details
+  again. Errors do not grant access. See
+  `docs/firebase/AUTH_PRODUCTION_REPORT.md` for production status, required
+  legacy-identity reservations and operational limitations.
 - `features/tenant/` groups its dashboard, room, contract, bill, payment,
   maintenance, notification, and account modules separately. The dashboard
   uses a Tenant-specific mock repository with linked room, property, contract,
@@ -117,12 +150,11 @@ the data repositories implement the interfaces declared in the domain layer.
   store rent but not a deposit; the deposit is entered and stored on the
   contract when a tenancy is created.
 - `features/property` provides property management and property detail routes.
-  `PropertyCubit` uses `PropertyRepository`, implemented by
-  `MockPropertyRepository` over the same app-scoped `MockRoomDataSource` as the
-  room feature. Property counts, occupancy, current-month invoices, and revenue
-  are derived from linked property and room records. Property edits and room
-  additions are reflected by both features; deletion is blocked while rooms
-  remain linked.
+  `PropertyCubit` uses `FirestorePropertyRepository` in the app; mock
+  repositories can be explicitly injected by tests. Property list, detail,
+  creation and editing are Firestore-backed, but the currently deployed
+  production Rules deny those operations. Room counts and other business
+  information are not yet connected; deletion is disabled.
 - `features/service` provides the service list, search and filters, creation,
   scope selection, detail, edit, and pause/restore controls. Its
   `MockServiceRepository` keeps service records in memory and reads property
@@ -135,7 +167,8 @@ the data repositories implement the interfaces declared in the domain layer.
 
 ## Manager module (`lib/features/manager/`)
 
-- Demo account: `manager123` / `manager123` (tab "Chủ nhà / Quản lý", button "Dùng tài khoản quản lý viên"). Login opens `/manager/home`; Owner routes stay Owner-only.
+- Manager demo access exists only in explicitly injected mock tests; the
+  Firebase authentication flow does not grant Manager access.
 - `app/router/manager_router.dart` handles every `/manager/*` route. Each page is wrapped by `ManagerGate`, which re-resolves the assignment (`ResolveManagerAccess`) and denies pending, suspended or unassigned managers.
 - Data access goes through scoped decorators (`ManagerBillRepository`, `ManagerContractRepository`, `ManagerMaintenanceRepository`, `ManagerRenterRepository`, `ManagerScopedRoomRepository`). They check the granted `ManagerPermission` and filter to the assigned property in the data layer.
 - Bill, contract and maintenance screens reuse the Owner pages/cubits with a Manager bottom bar and detail route; mark-paid and status updates are shown only when permitted.

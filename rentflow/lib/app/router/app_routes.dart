@@ -35,6 +35,7 @@ abstract final class AppRoutes {
   static const contractDetails = '/owner/contracts/detail';
   static const bills = '/owner/bills';
   static const billDetails = '/owner/bills/detail';
+  static const billCreate = '/owner/bills/create';
   static const revenue = '/owner/revenue';
   static const maintenance = '/owner/maintenance';
   static const maintenanceDetails = '/owner/maintenance/detail';
@@ -51,8 +52,11 @@ abstract final class AppRoutes {
   static const managerContractDetail = '/manager/contracts/detail';
   static const managerBills = '/manager/bills';
   static const managerBillDetail = '/manager/bills/detail';
+  static const managerBillCreate = '/manager/bills/create';
   static const managerMaintenance = '/manager/maintenance';
   static const managerMaintenanceDetail = '/manager/maintenance/detail';
   static const managerNotifications = '/manager/notifications';
   static const managerAccount = '/manager/account';
+  static const managerServiceAdd = '/manager/services/add';
+  static const managerServiceScope = '/manager/services/scope';
 }

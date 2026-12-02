@@ -54,10 +54,10 @@ class _AddRoomForm extends StatefulWidget {
 
 class _AddRoomFormState extends State<_AddRoomForm> {
   final _formKey = GlobalKey<FormState>();
-  final _roomNumberController = TextEditingController(text: 'P102');
-  final _areaController = TextEditingController(text: '30');
-  final _rentController = TextEditingController(text: '3000000');
-  final _noteController = TextEditingController(text: 'Phòng rộng, có cửa sổ');
+  final _roomNumberController = TextEditingController();
+  final _areaController = TextEditingController();
+  final _rentController = TextEditingController();
+  final _noteController = TextEditingController();
   late String _propertyId;
   String _status = 'AVAILABLE';
 
@@ -144,9 +144,7 @@ class _AddRoomFormState extends State<_AddRoomForm> {
                               suffix: 'VNĐ/tháng',
                               keyboardType: TextInputType.number,
                               prefixIcon: Icons.payments_outlined,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
+                              currency: true,
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(

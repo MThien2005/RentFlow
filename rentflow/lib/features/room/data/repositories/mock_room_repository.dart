@@ -63,8 +63,17 @@ class MockRoomRepository implements RoomRepository {
   );
 
   @override
-  Future<InvoiceRecord> createInvoice(String roomId) async =>
-      _dataSource.createInvoice(roomId);
+  Future<InvoiceRecord> createInvoice(
+    String roomId, {
+    String? billingPeriod,
+    DateTime? dueDate,
+    List<InvoiceChargeRecord> charges = const [],
+  }) async => _dataSource.createInvoice(
+    roomId,
+    billingPeriod: billingPeriod,
+    dueDate: dueDate,
+    charges: charges,
+  );
 
   @override
   Future<InvoiceRecord> markInvoicePaid(String invoiceId) async =>

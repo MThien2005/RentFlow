@@ -1,8 +1,10 @@
-enum RoomStatus { occupied, vacant }
+enum RoomStatus { occupied, vacant, maintenance }
 
 enum PropertyStatus { active, inactive }
 
 enum InvoiceStatus { paid, unpaid }
+
+enum InvoiceChargeType { rent, electricity, water, service, other }
 
 enum RepairStatus { open, inProgress, completed, rejected }
 
@@ -23,6 +25,7 @@ class PropertyRecord {
     required this.createdAt,
     required this.status,
     required this.photoAssets,
+    this.note,
     this.managerId,
   });
 
@@ -31,10 +34,11 @@ class PropertyRecord {
   final String address;
   final String ownerId;
   final String? managerId;
-  final int floorCount;
-  final DateTime createdAt;
+  final int? floorCount;
+  final DateTime? createdAt;
   final PropertyStatus status;
   final List<String> photoAssets;
+  final String? note;
 
   PropertyRecord copyWith({
     String? name,
@@ -53,6 +57,7 @@ class PropertyRecord {
       createdAt: createdAt,
       status: status ?? this.status,
       photoAssets: photoAssets ?? this.photoAssets,
+      note: note,
     );
   }
 }
@@ -68,18 +73,20 @@ class RoomRecord {
     required this.type,
     required this.status,
     required this.photoAsset,
+    this.note = '',
     this.tenantId,
   });
 
   final String id;
   final String code;
   final String propertyId;
-  final int floor;
+  final int? floor;
   final double areaSqm;
   final int rentVnd;
-  final String type;
+  final String? type;
   final RoomStatus status;
   final String photoAsset;
+  final String note;
   final String? tenantId;
 
   RoomRecord copyWith({
@@ -90,6 +97,7 @@ class RoomRecord {
     int? rentVnd,
     String? type,
     RoomStatus? status,
+    String? note,
     String? tenantId,
     bool clearTenant = false,
   }) {
@@ -103,6 +111,7 @@ class RoomRecord {
       type: type ?? this.type,
       status: status ?? this.status,
       photoAsset: photoAsset,
+      note: note ?? this.note,
       tenantId: clearTenant ? null : tenantId ?? this.tenantId,
     );
   }
@@ -152,6 +161,7 @@ class InvoiceRecord {
     required this.dueDate,
     required this.status,
     this.paidAt,
+    this.charges = const [],
   });
 
   final String id;
@@ -162,6 +172,7 @@ class InvoiceRecord {
   final DateTime dueDate;
   final InvoiceStatus status;
   final DateTime? paidAt;
+  final List<InvoiceChargeRecord> charges;
 
   InvoiceRecord markPaid(DateTime at) => InvoiceRecord(
     id: id,
@@ -172,7 +183,28 @@ class InvoiceRecord {
     dueDate: dueDate,
     status: InvoiceStatus.paid,
     paidAt: at,
+    charges: charges,
   );
+}
+
+class InvoiceChargeRecord {
+  const InvoiceChargeRecord({
+    required this.type,
+    required this.description,
+    required this.quantity,
+    required this.unitPrice,
+    required this.amount,
+    this.serviceId,
+    this.utilityReadingId,
+  });
+
+  final InvoiceChargeType type;
+  final String description;
+  final int quantity;
+  final int unitPrice;
+  final int amount;
+  final String? serviceId;
+  final String? utilityReadingId;
 }
 
 class UtilityReadingRecord {
@@ -238,6 +270,7 @@ class RoomInventory {
     required this.invoices,
     required this.utilityReadings,
     required this.repairRequests,
+    this.businessDataAvailable = true,
   });
 
   final List<PropertyRecord> properties;
@@ -247,6 +280,7 @@ class RoomInventory {
   final List<InvoiceRecord> invoices;
   final List<UtilityReadingRecord> utilityReadings;
   final List<RepairRequestRecord> repairRequests;
+  final bool businessDataAvailable;
 
   RoomStatistics statisticsFor(Iterable<RoomRecord> selectedRooms) {
     final rooms = selectedRooms.toList();

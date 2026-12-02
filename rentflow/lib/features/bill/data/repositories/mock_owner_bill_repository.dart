@@ -85,7 +85,26 @@ class MockOwnerBillRepository implements OwnerBillRepository {
       dueDate: record.dueDate,
       paid: record.status == InvoiceStatus.paid,
       paidAt: record.paidAt,
-      lines: _lines(record.amountVnd, room.rentVnd, readingId),
+      lines: record.charges.isEmpty
+          ? _lines(record.amountVnd, room.rentVnd, readingId)
+          : [
+              for (final charge in record.charges)
+                OwnerInvoiceLine(
+                  feeType: switch (charge.type) {
+                    InvoiceChargeType.rent => OwnerFeeType.rent,
+                    InvoiceChargeType.electricity => OwnerFeeType.electricity,
+                    InvoiceChargeType.water => OwnerFeeType.water,
+                    InvoiceChargeType.service => OwnerFeeType.service,
+                    InvoiceChargeType.other => OwnerFeeType.other,
+                  },
+                  description: charge.description,
+                  quantity: charge.quantity,
+                  unitPrice: charge.unitPrice,
+                  amount: charge.amount,
+                  serviceId: charge.serviceId,
+                  utilityReadingId: charge.utilityReadingId,
+                ),
+            ],
     );
   }
 

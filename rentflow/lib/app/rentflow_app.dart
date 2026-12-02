@@ -1,17 +1,25 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../features/auth/presentation/pages/login_page.dart';
-import '../features/auth/data/repositories/mock_auth_repository.dart';
+import '../core/network/firebase_environment.dart';
+import '../features/auth/data/datasources/firestore_auth_data_source.dart';
+import '../features/auth/data/datasources/firebase_auth_data_source.dart';
+import '../features/auth/data/repositories/firebase_auth_repository.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/domain/usecases/sign_in_with_credentials.dart';
 import '../features/auth/domain/usecases/sign_out.dart';
+import '../features/auth/domain/usecases/manage_auth_session.dart';
 import '../features/auth/presentation/bloc/auth_cubit.dart';
+import '../features/auth/presentation/bloc/auth_state.dart';
+import '../features/auth/domain/entities/auth_user.dart';
 import '../features/dashboard_owner/data/repositories/mock_owner_dashboard_repository.dart';
 import '../features/dashboard_owner/domain/repositories/owner_dashboard_repository.dart';
 import '../features/dashboard_owner/domain/usecases/get_owner_dashboard.dart';
 import '../features/dashboard_owner/presentation/bloc/owner_dashboard_cubit.dart';
-import '../features/property/data/repositories/mock_property_repository.dart';
+import '../features/property/data/repositories/firestore_property_repository.dart';
 import '../features/property/domain/repositories/property_repository.dart';
 import '../features/property/presentation/bloc/property_cubit.dart';
 import '../features/assignment/data/repositories/mock_manager_assignment_repository.dart';
@@ -25,6 +33,7 @@ import '../features/maintenance/domain/repositories/owner_maintenance_repository
 import '../features/renter/data/repositories/mock_renter_repository.dart';
 import '../features/renter/domain/repositories/renter_repository.dart';
 import '../features/room/data/datasources/mock_room_data_source.dart';
+import '../features/room/data/datasources/firestore_room_data_source.dart';
 import '../features/room/data/repositories/mock_room_repository.dart';
 import '../features/room/domain/repositories/room_repository.dart';
 import '../features/room/presentation/bloc/room_cubit.dart';
@@ -46,17 +55,40 @@ import '../features/tenant/contract/domain/repositories/tenant_contract_reposito
 import '../features/tenant/dashboard/data/repositories/mock_tenant_dashboard_repository.dart';
 import '../features/tenant/dashboard/domain/repositories/tenant_dashboard_repository.dart';
 import 'router/app_router.dart';
+import 'router/app_routes.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_cubit.dart';
 
 class RentFlowApp extends StatelessWidget {
-  const RentFlowApp({super.key});
+  const RentFlowApp({
+    this.authRepository,
+    this.propertyRepositoryBuilder,
+    this.restoreSession = true,
+    super.key,
+  });
+
+  final AuthRepository? authRepository;
+  final PropertyRepository Function(BuildContext)? propertyRepositoryBuilder;
+  final bool restoreSession;
 
   @override
   Widget build(BuildContext context) {
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final messengerKey = GlobalKey<ScaffoldMessengerState>();
     return MultiRepositoryProvider(
       providers: [
-        RepositoryProvider<AuthRepository>(create: (_) => MockAuthRepository()),
+        RepositoryProvider<AuthRepository>(
+          create: (_) =>
+              authRepository ??
+              FirebaseAuthRepository(
+                FirebaseAuthDataSource(
+                  FirebaseAuth.instanceFor(app: FirebaseEnvironment.app),
+                ),
+                FirestoreAuthDataSource(
+                  FirebaseFirestore.instanceFor(app: FirebaseEnvironment.app),
+                ),
+              ),
+        ),
         RepositoryProvider<TenantAccountRepository>(
           create: (_) => MockTenantAccountRepository(),
         ),
@@ -112,9 +144,14 @@ class RentFlowApp extends StatelessWidget {
           ),
         ),
         RepositoryProvider<PropertyRepository>(
-          create: (context) => MockPropertyRepository(
-            dataSource: context.read<MockRoomDataSource>(),
-          ),
+          create: (context) =>
+              propertyRepositoryBuilder?.call(context) ??
+              FirestorePropertyRepository(
+                FirestoreRoomDataSource(
+                  FirebaseFirestore.instanceFor(app: FirebaseEnvironment.app),
+                  FirebaseAuth.instanceFor(app: FirebaseEnvironment.app),
+                ),
+              ),
         ),
         RepositoryProvider<MockServiceDataSource>(
           create: (_) => MockServiceDataSource(),
@@ -133,7 +170,10 @@ class RentFlowApp extends StatelessWidget {
             create: (context) => AuthCubit(
               signIn: SignInWithCredentials(context.read<AuthRepository>()),
               signOut: SignOut(context.read<AuthRepository>()),
-            ),
+              session: restoreSession
+                  ? ManageAuthSession(context.read<AuthRepository>())
+                  : null,
+            )..start(),
           ),
           BlocProvider(
             create: (context) => OwnerDashboardCubit(
@@ -146,7 +186,7 @@ class RentFlowApp extends StatelessWidget {
           ),
           BlocProvider(
             create: (context) =>
-                PropertyCubit(context.read<PropertyRepository>())..load(),
+                PropertyCubit(context.read<PropertyRepository>()),
           ),
           BlocProvider(
             create: (context) => ServiceCubit(
@@ -169,6 +209,40 @@ class RentFlowApp extends StatelessWidget {
                   themeMode: themeMode,
                   home: const LoginPage(),
                   onGenerateRoute: router.onGenerateRoute,
+                  navigatorKey: navigatorKey,
+                  scaffoldMessengerKey: messengerKey,
+                  builder: (context, child) =>
+                      BlocListener<AuthCubit, AuthState>(
+                        listener: (context, state) {
+                          if (state case AuthAuthenticated(
+                            :final user,
+                          ) when user.role == UserRole.owner) {
+                            context.read<PropertyCubit>().load();
+                          } else {
+                            context.read<PropertyCubit>().reset();
+                          }
+                        },
+                        child: BlocListener<AuthCubit, AuthState>(
+                          listenWhen: (previous, current) =>
+                              (previous is AuthAuthenticated ||
+                                  previous is AuthTenantPending) &&
+                              current is AuthUnauthenticated,
+                          listener: (context, state) {
+                            navigatorKey.currentState?.pushNamedAndRemoveUntil(
+                              AppRoutes.login,
+                              (_) => false,
+                            );
+                            if (state case AuthUnauthenticated(
+                              errorMessage: final message?,
+                            )) {
+                              messengerKey.currentState?.showSnackBar(
+                                SnackBar(content: Text(message)),
+                              );
+                            }
+                          },
+                          child: child!,
+                        ),
+                      ),
                 );
               },
             );

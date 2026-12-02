@@ -41,7 +41,7 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
     _nameController = TextEditingController(text: property?.name);
     _addressController = TextEditingController(text: property?.address);
     _floorController = TextEditingController(
-      text: '${property?.floorCount ?? 1}',
+      text: property == null ? '1' : property.floorCount?.toString() ?? '',
     );
     _status = property?.status ?? PropertyStatus.active;
   }
@@ -283,6 +283,9 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
           validator: (value) {
             final text = value?.trim() ?? '';
             if (text.isEmpty) return 'Vui lòng nhập $label.';
+            if (text.length > (label == 'Tên nhà trọ' ? 120 : 500)) {
+              return '$label quá dài.';
+            }
             return null;
           },
         ),
@@ -331,8 +334,8 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
           ),
           validator: (value) {
             final floors = int.tryParse(value?.trim() ?? '');
-            if (floors == null || floors < 1) {
-              return 'Số tầng phải lớn hơn 0.';
+            if (floors == null || floors < 1 || floors > 200) {
+              return 'Số tầng phải từ 1 đến 200.';
             }
             return null;
           },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/entities/room_records.dart';
+import '../../../../core/utils/vn_format.dart';
 import 'room_ui.dart';
 
 class FormHeader extends StatelessWidget {
@@ -145,6 +146,7 @@ class RoomTextField extends StatelessWidget {
     this.prefixIcon,
     this.maxLines = 1,
     this.inputFormatters,
+    this.currency = false,
     super.key,
   });
 
@@ -157,13 +159,14 @@ class RoomTextField extends StatelessWidget {
   final IconData? prefixIcon;
   final int maxLines;
   final List<TextInputFormatter>? inputFormatters;
+  final bool currency;
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
+      inputFormatters: currency ? const [VndInputFormatter()] : inputFormatters,
       maxLines: maxLines,
       style: TextStyle(color: RoomPalette.of(context).text),
       decoration: roomFieldDecoration(
@@ -176,7 +179,11 @@ class RoomTextField extends StatelessWidget {
       validator: (value) {
         final text = value?.trim() ?? '';
         if (required && text.isEmpty) return 'Vui lòng nhập $label.';
-        if (keyboardType == TextInputType.number &&
+        if (currency && text.isNotEmpty && parseVndAmount(text) == null) {
+          return 'Vui lòng nhập số tiền hợp lệ.';
+        }
+        if (!currency &&
+            keyboardType == TextInputType.number &&
             text.isNotEmpty &&
             int.tryParse(text) == null) {
           return 'Vui lòng nhập số hợp lệ.';

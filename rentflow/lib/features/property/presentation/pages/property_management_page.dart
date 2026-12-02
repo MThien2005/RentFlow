@@ -125,9 +125,13 @@ class _PropertyListContent extends StatelessWidget {
                             ),
                           ),
                           FilledButton.icon(
-                            onPressed: () => _editProperty(context),
+                            onPressed: state.submitting
+                                ? null
+                                : () => _editProperty(context),
                             icon: const Icon(Icons.add_rounded, size: 19),
-                            label: const Text('Thêm nhà trọ'),
+                            label: Text(
+                              state.submitting ? 'Đang lưu...' : 'Thêm nhà trọ',
+                            ),
                             style: FilledButton.styleFrom(
                               backgroundColor: RoomPalette.of(context).blue,
                               minimumSize: const Size(48, 44),
@@ -144,7 +148,9 @@ class _PropertyListContent extends StatelessWidget {
                           child: Padding(
                             padding: EdgeInsets.symmetric(vertical: 20),
                             child: Text(
-                              'Không tìm thấy nhà trọ phù hợp.',
+                              state.portfolio.inventory.properties.isEmpty
+                                  ? 'Bạn chưa có nhà trọ nào. Hãy thêm nhà trọ đầu tiên để bắt đầu quản lý.'
+                                  : 'Không tìm thấy nhà trọ phù hợp.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: RoomPalette.of(context).secondary,
@@ -156,6 +162,9 @@ class _PropertyListContent extends StatelessWidget {
                         for (final summary in state.visibleProperties) ...[
                           _PropertyCard(
                             summary: summary,
+                            roomDataAvailable:
+                                state.portfolio.inventory.businessDataAvailable,
+                            submitting: state.submitting,
                             onEdit: () => _editProperty(
                               context,
                               property: summary.property,
@@ -536,11 +545,15 @@ class _PropertySearchFieldState extends State<_PropertySearchField> {
 class _PropertyCard extends StatelessWidget {
   const _PropertyCard({
     required this.summary,
+    required this.roomDataAvailable,
+    required this.submitting,
     required this.onEdit,
     required this.onDelete,
   });
 
   final PropertySummary summary;
+  final bool roomDataAvailable;
+  final bool submitting;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -567,7 +580,7 @@ class _PropertyCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     PropertyPhoto(
-                      asset: property.photoAssets.first,
+                      asset: property.photoAssets.firstOrNull ?? '',
                       width: 74,
                       height: 78,
                       borderRadius: 11,
@@ -643,24 +656,32 @@ class _PropertyCard extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 3,
-                            children: [
-                              _CompactCount(
-                                icon: Icons.bed_outlined,
-                                text: '${summary.totalRooms} phòng',
-                              ),
-                              _CompactCount(
-                                icon: Icons.person_outline_rounded,
-                                text: '${summary.occupiedRooms} thuê',
-                              ),
-                              _CompactCount(
-                                icon: Icons.meeting_room_outlined,
-                                text: '${summary.vacantRooms} trống',
-                              ),
-                            ],
-                          ),
+                          if (roomDataAvailable)
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 3,
+                              children: [
+                                _CompactCount(
+                                  icon: Icons.bed_outlined,
+                                  text: '${summary.totalRooms} phòng',
+                                ),
+                                if (!roomDataAvailable)
+                                  Text(
+                                    'Số phòng: Chưa khả dụng',
+                                    style: TextStyle(
+                                      color: RoomPalette.of(context).secondary,
+                                    ),
+                                  ),
+                                _CompactCount(
+                                  icon: Icons.person_outline_rounded,
+                                  text: '${summary.occupiedRooms} thuê',
+                                ),
+                                _CompactCount(
+                                  icon: Icons.meeting_room_outlined,
+                                  text: '${summary.vacantRooms} trống',
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -670,6 +691,7 @@ class _PropertyCard extends StatelessWidget {
             ),
           ),
           PopupMenuButton<String>(
+            enabled: !submitting,
             tooltip: 'Thao tác nhà trọ',
             onSelected: (action) {
               if (action == 'edit') onEdit();
@@ -692,10 +714,12 @@ class _PropertyCard extends StatelessWidget {
               ),
               PopupMenuItem(
                 value: 'delete',
+                enabled: false,
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.delete_outline_rounded),
                   title: Text('Xóa nhà trọ'),
+                  subtitle: Text('Tạm thời chưa khả dụng'),
                 ),
               ),
             ],

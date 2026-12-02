@@ -215,7 +215,12 @@ class MockRoomDataSource {
     return reading;
   }
 
-  InvoiceRecord createInvoice(String roomId) {
+  InvoiceRecord createInvoice(
+    String roomId, {
+    String? billingPeriod,
+    DateTime? dueDate,
+    List<InvoiceChargeRecord> charges = const [],
+  }) {
     final detail = getRoomDetail(roomId);
     if (detail == null) throw StateError('Không tìm thấy phòng.');
     final contract = detail.contract;
@@ -223,14 +228,25 @@ class MockRoomDataSource {
       throw StateError('Phòng chưa có hợp đồng để tạo hóa đơn.');
     }
     final now = DateTime.now();
+    final period =
+        billingPeriod ?? '${now.month.toString().padLeft(2, '0')}/${now.year}';
+    if (_invoices.any(
+      (invoice) => invoice.roomId == roomId && invoice.billingPeriod == period,
+    )) {
+      throw StateError('Phòng đã có hóa đơn cho kỳ $period.');
+    }
+    final amount = charges.isEmpty
+        ? detail.room.rentVnd
+        : charges.fold(0, (total, charge) => total + charge.amount);
     final invoice = InvoiceRecord(
       id: _id('invoice'),
       roomId: roomId,
       contractId: contract.id,
-      amountVnd: detail.room.rentVnd,
-      billingPeriod: '${now.month.toString().padLeft(2, '0')}/${now.year}',
-      dueDate: now.add(const Duration(days: 14)),
+      amountVnd: amount,
+      billingPeriod: period,
+      dueDate: dueDate ?? now.add(const Duration(days: 14)),
       status: InvoiceStatus.unpaid,
+      charges: List.unmodifiable(charges),
     );
     _invoices.add(invoice);
     return invoice;

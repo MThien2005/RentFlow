@@ -4,6 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/router/owner_route_arguments.dart';
+import '../../../bill/domain/entities/invoice_creation.dart';
+import '../../../../core/utils/vn_format.dart'
+    show VndInputFormatter, parseVndAmount;
 import '../../domain/entities/room_records.dart';
 import '../bloc/room_cubit.dart';
 import '../widgets/room_ui.dart';
@@ -180,10 +183,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   Future<void> _openStatus(RoomDetail detail) async {
-    await Navigator.of(context).pushNamed(
+    final updated = await Navigator.of(context).pushNamed(
       AppRoutes.roomStatus,
       arguments: RoomFormRouteArguments(roomId: detail.room.id),
     );
+    if (mounted && updated == true) _reload();
   }
 
   Future<void> _createTenancy(RoomDetail detail) async {
@@ -225,16 +229,18 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   Future<void> _createInvoice() async {
-    final confirmed = await _confirm(
-      title: 'Tạo hóa đơn phòng?',
-      message: 'Hóa đơn tiền thuê sẽ được thêm vào dữ liệu phòng này.',
-      confirmLabel: 'Tạo hóa đơn',
+    final detail = await _detailFuture;
+    if (!mounted || detail == null) return;
+    final created = await Navigator.of(context).pushNamed<bool>(
+      AppRoutes.billCreate,
+      arguments: InvoiceCreationRouteArguments(
+        propertyId: detail.room.propertyId,
+        roomId: detail.room.id,
+      ),
     );
-    if (!confirmed || !mounted) return;
-    await _runAction(
-      () => context.read<RoomCubit>().createInvoice(widget.roomId),
-      'Đã tạo hóa đơn cho phòng.',
-    );
+    if (!mounted || created != true) return;
+    _reload();
+    _showMessage('Đã tạo hóa đơn.');
   }
 
   Future<void> _runAction(
@@ -250,35 +256,6 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       if (!mounted) return;
       _showMessage(error.toString().replaceFirst('Bad state: ', ''));
     }
-  }
-
-  Future<bool> _confirm({
-    required String title,
-    required String message,
-    required String confirmLabel,
-  }) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            backgroundColor: RoomPalette.of(context).surface,
-            title: Text(title),
-            content: Text(message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Hủy'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: RoomPalette.of(context).blue,
-                ),
-                child: Text(confirmLabel),
-              ),
-            ],
-          ),
-        ) ??
-        false;
   }
 
   void _showTenantDetails(RoomDetail detail) {
@@ -724,7 +701,9 @@ class _RoomOverview extends StatelessWidget {
             Expanded(
               child: _OverviewItem(
                 icon: Icons.layers_rounded,
-                value: 'Tầng ${detail.room.floor}',
+                value: detail.room.floor == null
+                    ? 'Chưa cập nhật tầng'
+                    : 'Tầng ${detail.room.floor}',
               ),
             ),
             Expanded(
@@ -919,9 +898,9 @@ class _RoomInformationTab extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: onDelete,
+                      onPressed: null,
                       icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                      label: const Text('Xóa phòng'),
+                      label: const Text('Xóa phòng (chưa khả dụng)'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: RoomPalette.of(context).red,
                         side: BorderSide(color: RoomPalette.of(context).border),
@@ -1445,6 +1424,7 @@ class _TenantDialogState extends State<_TenantDialog> {
             'Tiền cọc (đ)',
             keyboardType: TextInputType.number,
             minimumValue: 0,
+            currency: true,
           ),
         ],
       ),
@@ -1462,7 +1442,7 @@ class _TenantDialogState extends State<_TenantDialog> {
             _TenantDraft(
               _nameController.text.trim(),
               _phoneController.text.trim(),
-              int.parse(_depositController.text.trim()),
+              parseVndAmount(_depositController.text)!,
             ),
           );
         },
@@ -1563,10 +1543,12 @@ Widget _dialogField(
   String label, {
   TextInputType keyboardType = TextInputType.text,
   int? minimumValue,
+  bool currency = false,
 }) {
   return TextFormField(
     controller: controller,
     keyboardType: keyboardType,
+    inputFormatters: currency ? const [VndInputFormatter()] : null,
     style: TextStyle(color: RoomPalette.of(context).text),
     decoration: InputDecoration(
       labelText: label,
@@ -1591,7 +1573,9 @@ Widget _dialogField(
         return 'Vui lòng nhập $label.';
       }
       if (keyboardType == TextInputType.number) {
-        final number = int.tryParse(value.trim());
+        final number = currency
+            ? parseVndAmount(value)
+            : int.tryParse(value.trim());
         if (number == null) return 'Vui lòng nhập số nguyên hợp lệ.';
         if (minimumValue != null && number < minimumValue) {
           return 'Giá trị không được nhỏ hơn $minimumValue.';

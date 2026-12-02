@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/utils/vn_format.dart'
+    show VndInputFormatter, formatVndDigits, parseVndAmount;
 import '../../../room/presentation/widgets/room_ui.dart';
 import '../../domain/entities/renter_records.dart';
 import '../../domain/usecases/save_renter.dart';
@@ -84,7 +86,7 @@ class _RenterFormPageState extends State<RenterFormPage> {
         nationalId: _nationalId.text,
         hometown: _hometown.text,
         roomId: _roomId,
-        depositVnd: int.tryParse(_deposit.text.replaceAll('.', '')) ?? 0,
+        depositVnd: parseVndAmount(_deposit.text) ?? 0,
       ),
     );
   }
@@ -349,7 +351,7 @@ class _RenterFormPageState extends State<RenterFormPage> {
                           final room = state.vacantRooms.firstWhere(
                             (item) => item.roomId == value,
                           );
-                          _deposit.text = '${room.rentVnd * 2}';
+                          _deposit.text = formatVndDigits(room.rentVnd * 2);
                         }),
                       ),
                       const SizedBox(height: 12),
@@ -359,7 +361,7 @@ class _RenterFormPageState extends State<RenterFormPage> {
                         label: 'Tiền đặt cọc (đ)',
                         icon: Icons.layers_outlined,
                         keyboard: TextInputType.number,
-                        formatters: [FilteringTextInputFormatter.digitsOnly],
+                        formatters: const [VndInputFormatter()],
                       ),
                     ],
                   ],

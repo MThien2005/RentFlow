@@ -20,6 +20,20 @@ class UpdateRoomStatusPage extends StatelessWidget {
         bottom: false,
         child: BlocBuilder<RoomCubit, RoomState>(
           builder: (context, state) {
+            if (state is RoomFailure) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(state.message, textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: () => context.read<RoomCubit>().load(),
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              );
+            }
             if (state is! RoomLoaded) {
               return Center(
                 child: CircularProgressIndicator(
@@ -54,14 +68,13 @@ class _StatusForm extends StatefulWidget {
 }
 
 class _StatusFormState extends State<_StatusForm> {
-  late String _selectedStatus;
+  late RoomStatus _selectedStatus;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedStatus = widget.detail.room.status == RoomStatus.occupied
-        ? 'OCCUPIED'
-        : 'AVAILABLE';
+    _selectedStatus = widget.detail.room.status;
   }
 
   @override
@@ -148,9 +161,9 @@ class _StatusFormState extends State<_StatusForm> {
                             description: 'Phòng đang được người thuê sử dụng',
                             icon: Icons.people_alt_rounded,
                             color: RoomPalette.of(context).green,
-                            selected: _selectedStatus == 'OCCUPIED',
+                            selected: _selectedStatus == RoomStatus.occupied,
                             onTap: () =>
-                                setState(() => _selectedStatus = 'OCCUPIED'),
+                                setState(() => _selectedStatus = RoomStatus.occupied),
                           ),
                           const SizedBox(height: 9),
                           _StatusOption(
@@ -159,9 +172,9 @@ class _StatusFormState extends State<_StatusForm> {
                             description: 'Phòng đang có thể cho thuê',
                             icon: Icons.bed_outlined,
                             color: RoomPalette.of(context).cyan,
-                            selected: _selectedStatus == 'AVAILABLE',
+                            selected: _selectedStatus == RoomStatus.vacant,
                             onTap: () =>
-                                setState(() => _selectedStatus = 'AVAILABLE'),
+                                setState(() => _selectedStatus = RoomStatus.vacant),
                           ),
                           const SizedBox(height: 9),
                           _StatusOption(
@@ -170,9 +183,9 @@ class _StatusFormState extends State<_StatusForm> {
                             description: 'Phòng đang sửa chữa hoặc bảo trì',
                             icon: Icons.build_rounded,
                             color: RoomPalette.of(context).amber,
-                            selected: _selectedStatus == 'MAINTENANCE',
+                            selected: _selectedStatus == RoomStatus.maintenance,
                             onTap: () =>
-                                setState(() => _selectedStatus = 'MAINTENANCE'),
+                                setState(() => _selectedStatus = RoomStatus.maintenance),
                           ),
                         ],
                       ),
@@ -198,12 +211,12 @@ class _StatusFormState extends State<_StatusForm> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
-                            onPressed: _submitPlaceholder,
+                            onPressed: _saving ? null : _submit,
                             style: FilledButton.styleFrom(
                               backgroundColor: RoomPalette.of(context).blue,
                               minimumSize: const Size.fromHeight(48),
                             ),
-                            child: const Text('Cập nhật'),
+                            child: Text(_saving ? 'Đang lưu...' : 'Cập nhật'),
                           ),
                         ),
                       ],
@@ -218,14 +231,22 @@ class _StatusFormState extends State<_StatusForm> {
     );
   }
 
-  void _submitPlaceholder() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Giao diện mẫu — trạng thái $_selectedStatus chưa được lưu.',
-        ),
-      ),
-    );
+  Future<void> _submit() async {
+    setState(() => _saving = true);
+    try {
+      await context.read<RoomCubit>().updateRoom(
+        widget.detail.room.copyWith(status: _selectedStatus),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể cập nhật trạng thái: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 

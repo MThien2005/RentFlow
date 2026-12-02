@@ -14,11 +14,13 @@ class OwnerBillListPage extends StatefulWidget {
   const OwnerBillListPage({
     this.bottomNavigationBar = const OwnerBottomNavigation(selectedIndex: 4),
     this.detailRoute = AppRoutes.billDetails,
+    this.createRoute,
     super.key,
   });
 
   final Widget bottomNavigationBar;
   final String detailRoute;
+  final String? createRoute;
 
   @override
   State<OwnerBillListPage> createState() => _OwnerBillListPageState();
@@ -60,6 +62,13 @@ class _OwnerBillListPageState extends State<OwnerBillListPage> {
       backgroundColor: palette.background,
       appBar: ownerAppBar(context, 'Danh sách hóa đơn'),
       bottomNavigationBar: widget.bottomNavigationBar,
+      floatingActionButton: widget.createRoute == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _createInvoice(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Tạo hóa đơn'),
+            ),
       body: BlocBuilder<OwnerBillListCubit, OwnerBillListState>(
         builder: (context, state) => switch (state) {
           OwnerBillListLoading() => Center(
@@ -75,6 +84,20 @@ class _OwnerBillListPageState extends State<OwnerBillListPage> {
         },
       ),
     );
+  }
+
+  Future<void> _createInvoice(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final cubit = context.read<OwnerBillListCubit>();
+    final result = await Navigator.of(
+      context,
+    ).pushNamed<bool>(widget.createRoute!);
+    if (!mounted || result != true) return;
+    await cubit.load();
+    if (!mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Đã tạo hóa đơn demo.')));
   }
 
   Widget _content(

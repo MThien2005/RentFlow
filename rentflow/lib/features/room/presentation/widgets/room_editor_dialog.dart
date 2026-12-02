@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/vn_format.dart';
 import '../../domain/entities/room_records.dart';
 import 'room_ui.dart';
 
@@ -56,7 +57,7 @@ class _RoomEditorDialogState extends State<RoomEditorDialog> {
       text: room == null ? '' : room.areaSqm.toStringAsFixed(0),
     );
     _rentController = TextEditingController(
-      text: room == null ? '' : '${room.rentVnd}',
+      text: room == null ? '' : formatVndDigits(room.rentVnd),
     );
     _propertyId =
         room?.propertyId ??
@@ -162,6 +163,7 @@ class _RoomEditorDialogState extends State<RoomEditorDialog> {
                   'Giá thuê mỗi tháng (đ)',
                   number: true,
                   required: true,
+                  currency: true,
                 ),
               ],
             ),
@@ -189,21 +191,33 @@ class _RoomEditorDialogState extends State<RoomEditorDialog> {
     String label, {
     bool required = false,
     bool number = false,
+    bool currency = false,
     TextCapitalization capitalization = TextCapitalization.none,
   }) {
     return TextFormField(
       controller: controller,
       textCapitalization: capitalization,
       keyboardType: number ? TextInputType.number : TextInputType.text,
+      inputFormatters: currency ? const [VndInputFormatter()] : null,
       style: TextStyle(color: RoomPalette.of(context).text),
       decoration: _decoration(label),
       validator: (value) {
         final text = value?.trim() ?? '';
         if (required && text.isEmpty) return 'Vui lòng nhập $label.';
-        if (number && text.isNotEmpty && num.tryParse(text) == null) {
+        if (currency && text.isNotEmpty && parseVndAmount(text) == null) {
+          return 'Vui lòng nhập số tiền hợp lệ.';
+        }
+        if (number &&
+            !currency &&
+            text.isNotEmpty &&
+            num.tryParse(text) == null) {
           return 'Vui lòng nhập số hợp lệ.';
         }
-        if (number && text.isNotEmpty && num.parse(text) <= 0) {
+        if (number &&
+            text.isNotEmpty &&
+            (currency
+                ? (parseVndAmount(text) ?? 0) <= 0
+                : num.parse(text) <= 0)) {
           return 'Giá trị phải lớn hơn 0.';
         }
         return null;
@@ -239,7 +253,7 @@ class _RoomEditorDialogState extends State<RoomEditorDialog> {
         propertyId: _propertyId,
         floor: int.parse(_floorController.text),
         areaSqm: double.parse(_areaController.text),
-        rentVnd: int.parse(_rentController.text),
+        rentVnd: parseVndAmount(_rentController.text)!,
         type: _type,
       ),
     );

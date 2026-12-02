@@ -19,3 +19,36 @@ final class AuthAuthenticated extends AuthState {
 
   final AuthUser user;
 }
+
+final class AuthTenantPending extends AuthState {
+  const AuthTenantPending(this.user);
+  final AuthUser user;
+}
+
+class RegistrationDraft {
+  const RegistrationDraft({
+    required this.role,
+    required this.fullName,
+    required this.phoneNumber,
+  });
+
+  final UserRole role;
+  final String fullName;
+  final String phoneNumber;
+}
+
+final class AuthRegistrationPending extends AuthState {
+  const AuthRegistrationPending({
+    this.draft,
+    this.message,
+    this.needsVerification = true,
+    this.canRetry = false,
+    this.automatic = false,
+  });
+
+  final RegistrationDraft? draft;
+  final String? message;
+  final bool needsVerification;
+  final bool canRetry;
+  final bool automatic;
+}

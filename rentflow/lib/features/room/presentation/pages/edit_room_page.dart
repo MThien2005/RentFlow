@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/utils/vn_format.dart';
 import '../../domain/entities/room_records.dart';
 import '../bloc/room_cubit.dart';
 import '../bloc/room_state.dart';
@@ -76,12 +77,16 @@ class _EditRoomFormState extends State<_EditRoomForm> {
     _areaController = TextEditingController(
       text: widget.room.areaSqm.toStringAsFixed(0),
     );
-    _rentController = TextEditingController(text: '${widget.room.rentVnd}');
-    _noteController = TextEditingController(text: 'Phòng rộng, có cửa sổ');
+    _rentController = TextEditingController(
+      text: formatVndDigits(widget.room.rentVnd),
+    );
+    _noteController = TextEditingController(text: widget.room.note);
     _propertyId = widget.room.propertyId;
-    _status = widget.room.status == RoomStatus.occupied
-        ? 'OCCUPIED'
-        : 'AVAILABLE';
+    _status = switch (widget.room.status) {
+      RoomStatus.occupied => 'OCCUPIED',
+      RoomStatus.vacant => 'AVAILABLE',
+      RoomStatus.maintenance => 'MAINTENANCE',
+    };
   }
 
   @override
@@ -159,9 +164,7 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                               suffix: 'VNĐ/tháng',
                               keyboardType: TextInputType.number,
                               prefixIcon: Icons.payments_outlined,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
+                              currency: true,
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(

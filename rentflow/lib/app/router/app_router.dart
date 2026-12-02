@@ -22,9 +22,14 @@ import '../../features/assignment/presentation/pages/manager_form_page.dart';
 import '../../features/assignment/presentation/pages/manager_form_route.dart';
 import '../../features/assignment/presentation/pages/manager_list_page.dart';
 import '../../features/bill/domain/repositories/owner_bill_repository.dart';
+import '../../features/bill/data/repositories/mock_invoice_creation_repository.dart';
+import '../../features/bill/domain/entities/invoice_creation.dart';
+import '../../features/bill/domain/usecases/invoice_creation_usecases.dart';
 import '../../features/bill/domain/usecases/owner_bill_usecases.dart';
+import '../../features/bill/presentation/bloc/invoice_creation_cubit.dart';
 import '../../features/bill/presentation/bloc/owner_bill_detail_cubit.dart';
 import '../../features/bill/presentation/bloc/owner_bill_list_cubit.dart';
+import '../../features/bill/presentation/pages/invoice_creation_page.dart';
 import '../../features/bill/presentation/pages/owner_bill_detail_page.dart';
 import '../../features/bill/presentation/pages/owner_bill_list_page.dart';
 import '../../features/contract/domain/repositories/owner_contract_repository.dart';
@@ -57,6 +62,8 @@ import '../../features/room/presentation/pages/room_list_page.dart';
 import '../../features/room/presentation/pages/add_room_page.dart';
 import '../../features/room/presentation/pages/edit_room_page.dart';
 import '../../features/room/presentation/pages/update_room_status_page.dart';
+import '../../features/room/domain/repositories/room_repository.dart';
+import '../../features/service/domain/repositories/service_repository.dart';
 import '../../features/service/domain/entities/service_records.dart';
 import '../../features/service/presentation/pages/add_service_page.dart';
 import '../../features/service/presentation/pages/edit_service_page.dart';
@@ -496,9 +503,35 @@ class AppRouter {
           create: (context) => OwnerBillListCubit(
             GetOwnerBills(context.read<OwnerBillRepository>()),
           )..load(),
-          child: const OwnerBillListPage(),
+          child: const OwnerBillListPage(createRoute: AppRoutes.billCreate),
         ),
       );
+    }
+    if (routeName == AppRoutes.billCreate) {
+      final arguments = settings.arguments;
+      if (arguments is! InvoiceCreationRouteArguments) {
+        return _page<bool>(
+          settings,
+          (_) => const _InvalidInvoiceCreationRoutePage(),
+        );
+      }
+      return _page<bool>(settings, (context) {
+        final repository = MockInvoiceCreationRepository(
+          roomRepository: context.read<RoomRepository>(),
+          serviceRepository: context.read<ServiceRepository>(),
+        );
+        return BlocProvider(
+          create: (_) => InvoiceCreationCubit(
+            getCatalog: GetInvoiceCreationCatalog(repository),
+            createInvoice: CreateInvoice(repository),
+          )..load(arguments.propertyId),
+          child: InvoiceCreationPage(
+            propertyId: arguments.propertyId,
+            initialRoomId: arguments.roomId,
+            serviceAddRoute: AppRoutes.serviceAdd,
+          ),
+        );
+      });
     }
     if (routeName == AppRoutes.billDetails) {
       final id = settings.arguments is String
@@ -608,12 +641,36 @@ class AppRouter {
       return _page(settings, (_) => const ServiceListPage());
     }
     if (routeName == AppRoutes.serviceAdd) {
-      return _page(settings, (_) => const AddServicePage());
+      final arguments = settings.arguments;
+      final serviceArguments = arguments is AddServicePageArguments
+          ? arguments
+          : null;
+      return _page<ServiceItem?>(
+        settings,
+        (_) => AddServicePage(
+          returnServiceToCaller:
+              serviceArguments?.returnServiceToCaller ?? false,
+          initialRoomId: serviceArguments?.initialRoomId,
+          allowedScopes:
+              serviceArguments?.allowedScopes ?? ServiceScopeType.values,
+        ),
+      );
     }
     if (routeName == AppRoutes.serviceScope) {
       final draft = settings.arguments;
       if (draft is ServiceDraft) {
         return _page(settings, (_) => ServiceScopePage(draft: draft));
+      }
+      if (draft is ServiceScopePageArguments) {
+        return _page<ServiceItem?>(
+          settings,
+          (_) => ServiceScopePage(
+            draft: draft.draft,
+            initialRoomId: draft.initialRoomId,
+            returnToCaller: draft.returnToCaller,
+            allowedScopes: draft.allowedScopes,
+          ),
+        );
       }
     }
     if (routeName == AppRoutes.serviceComplete) {
@@ -652,21 +709,18 @@ class AppRouter {
     return _page(settings, (context) => OwnerPlaceholderPage(section: section));
   }
 
-  Route<dynamic> _page(RouteSettings settings, WidgetBuilder builder) {
+  Route<T> _page<T>(RouteSettings settings, WidgetBuilder builder) {
     if (_isOwnerTabRoute(settings.name)) {
       if (defaultTargetPlatform == TargetPlatform.iOS) {
-        return _OwnerTabCupertinoRoute<void>(
-          settings: settings,
-          builder: builder,
-        );
+        return _OwnerTabCupertinoRoute<T>(settings: settings, builder: builder);
       }
-      return _OwnerTabMaterialRoute<void>(settings: settings, builder: builder);
+      return _OwnerTabMaterialRoute<T>(settings: settings, builder: builder);
     }
 
     if (defaultTargetPlatform == TargetPlatform.iOS) {
-      return CupertinoPageRoute<void>(settings: settings, builder: builder);
+      return CupertinoPageRoute<T>(settings: settings, builder: builder);
     }
-    return MaterialPageRoute<void>(settings: settings, builder: builder);
+    return MaterialPageRoute<T>(settings: settings, builder: builder);
   }
 
   bool _isOwnerTabRoute(String? routeName) => const {
@@ -702,6 +756,18 @@ class _OwnerTabCupertinoRoute<T> extends CupertinoPageRoute<T> {
       child,
     );
   }
+}
+
+class _InvalidInvoiceCreationRoutePage extends StatelessWidget {
+  const _InvalidInvoiceCreationRoutePage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Tạo hóa đơn')),
+    body: const Center(
+      child: Text('Không thể mở hóa đơn phòng. Hãy quay lại và thử lại.'),
+    ),
+  );
 }
 
 class _OwnerTabMaterialRoute<T> extends MaterialPageRoute<T> {

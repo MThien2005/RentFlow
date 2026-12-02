@@ -9,10 +9,14 @@ import '../../features/auth/presentation/bloc/auth_cubit.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/bill/domain/repositories/owner_bill_repository.dart';
 import '../../features/bill/domain/usecases/owner_bill_usecases.dart';
+import '../../features/bill/data/repositories/mock_invoice_creation_repository.dart';
+import '../../features/bill/domain/usecases/invoice_creation_usecases.dart';
 import '../../features/bill/presentation/bloc/owner_bill_detail_cubit.dart';
 import '../../features/bill/presentation/bloc/owner_bill_list_cubit.dart';
+import '../../features/bill/presentation/bloc/invoice_creation_cubit.dart';
 import '../../features/bill/presentation/pages/owner_bill_detail_page.dart';
 import '../../features/bill/presentation/pages/owner_bill_list_page.dart';
+import '../../features/bill/presentation/pages/invoice_creation_page.dart';
 import '../../features/contract/domain/repositories/owner_contract_repository.dart';
 import '../../features/contract/domain/usecases/owner_contract_usecases.dart';
 import '../../features/contract/presentation/bloc/owner_contract_detail_cubit.dart';
@@ -41,6 +45,8 @@ import '../../features/manager/room/data/manager_scoped_room_repository.dart';
 import '../../features/manager/room/presentation/bloc/manager_room_cubit.dart';
 import '../../features/manager/room/presentation/pages/manager_room_detail_page.dart';
 import '../../features/manager/room/presentation/pages/manager_room_list_page.dart';
+import '../../features/manager/bill/data/manager_invoice_creation_repository.dart';
+import '../../features/manager/service/data/manager_scoped_service_repository.dart';
 import '../../features/renter/domain/repositories/renter_repository.dart';
 import '../../features/renter/domain/usecases/get_renter_detail.dart';
 import '../../features/renter/domain/usecases/get_renter_directory.dart';
@@ -48,6 +54,14 @@ import '../../features/renter/presentation/bloc/renter_detail_cubit.dart';
 import '../../features/renter/presentation/bloc/renter_list_cubit.dart';
 import '../../features/renter/presentation/pages/renter_detail_page.dart';
 import '../../features/room/domain/repositories/room_repository.dart';
+import '../../features/service/domain/repositories/service_repository.dart';
+import '../../features/service/domain/entities/service_records.dart';
+import '../../features/service/domain/usecases/get_service_catalog.dart';
+import '../../features/service/domain/usecases/save_service.dart';
+import '../../features/service/domain/usecases/set_service_status.dart';
+import '../../features/service/presentation/bloc/service_cubit.dart';
+import '../../features/service/presentation/pages/add_service_page.dart';
+import '../../features/service/presentation/pages/service_scope_page.dart';
 import 'app_routes.dart';
 
 /// Routes of the Manager app. Every page re-resolves the Manager's assignment
@@ -188,8 +202,75 @@ class ManagerRouter {
           child: const OwnerBillListPage(
             bottomNavigationBar: ManagerBottomNavigation(selectedIndex: 0),
             detailRoute: AppRoutes.managerBillDetail,
+            createRoute: AppRoutes.managerBillCreate,
           ),
         ),
+      ),
+      AppRoutes.managerBillCreate => _gated<bool>(
+        settings,
+        user!,
+        ManagerPermission.bills,
+        (context, access) => BlocProvider(
+          create: (context) {
+            final mockRepository = MockInvoiceCreationRepository(
+              roomRepository: context.read<RoomRepository>(),
+              serviceRepository: _services(context, access),
+            );
+            final repository = ManagerInvoiceCreationRepository(
+              inner: mockRepository,
+              rooms: context.read<RoomRepository>(),
+              access: access,
+            );
+            return InvoiceCreationCubit(
+              getCatalog: GetInvoiceCreationCatalog(repository),
+              createInvoice: CreateInvoice(repository),
+            )..load(access.propertyId);
+          },
+          child: InvoiceCreationPage(
+            access: access,
+            propertyId: access.propertyId,
+            serviceAddRoute: AppRoutes.managerServiceAdd,
+          ),
+        ),
+      ),
+      AppRoutes.managerServiceAdd => _gated<ServiceItem?>(
+        settings,
+        user!,
+        ManagerPermission.bills,
+        (context, access) => BlocProvider(
+          create: (context) => _serviceCubit(context, access),
+          child: AddServicePage(
+            scopeRoute: AppRoutes.managerServiceScope,
+            returnServiceToCaller:
+                settings.arguments is AddServicePageArguments,
+            initialRoomId: settings.arguments is AddServicePageArguments
+                ? (settings.arguments! as AddServicePageArguments).initialRoomId
+                : null,
+            allowedScopes: settings.arguments is AddServicePageArguments
+                ? (settings.arguments! as AddServicePageArguments).allowedScopes
+                : ServiceScopeType.values,
+          ),
+        ),
+      ),
+      AppRoutes.managerServiceScope => _gated<ServiceItem?>(
+        settings,
+        user!,
+        ManagerPermission.bills,
+        (context, access) {
+          final arguments = settings.arguments;
+          if (arguments is! ServiceScopePageArguments) {
+            return const _InvalidManagerRoutePage();
+          }
+          return BlocProvider(
+            create: (context) => _serviceCubit(context, access),
+            child: ServiceScopePage(
+              draft: arguments.draft,
+              initialRoomId: arguments.initialRoomId,
+              returnToCaller: arguments.returnToCaller,
+              allowedScopes: arguments.allowedScopes,
+            ),
+          );
+        },
       ),
       AppRoutes.managerBillDetail => _gated(
         settings,
@@ -263,6 +344,21 @@ class ManagerRouter {
     ManagerAccess access,
   ) => ManagerScopedRoomRepository(context.read<RoomRepository>(), access);
 
+  ManagerScopedServiceRepository _services(
+    BuildContext context,
+    ManagerAccess access,
+  ) =>
+      ManagerScopedServiceRepository(context.read<ServiceRepository>(), access);
+
+  ServiceCubit _serviceCubit(BuildContext context, ManagerAccess access) {
+    final repository = _services(context, access);
+    return ServiceCubit(
+      getCatalog: GetServiceCatalog(repository),
+      saveService: SaveService(repository),
+      setStatus: SetServiceStatus(repository),
+    )..load();
+  }
+
   ManagerRenterRepository _renters(
     BuildContext context,
     ManagerAccess access,
@@ -298,12 +394,12 @@ class ManagerRouter {
     navigator.pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
   }
 
-  Route<dynamic> _gated(
+  Route<T> _gated<T>(
     RouteSettings settings,
     AuthUser user,
     ManagerPermission? permission,
     Widget Function(BuildContext context, ManagerAccess access) builder,
-  ) => _route(
+  ) => _route<T>(
     settings,
     (context) => ManagerGate(
       managerId: user.id,
@@ -313,10 +409,19 @@ class ManagerRouter {
     ),
   );
 
-  Route<dynamic> _route(RouteSettings settings, WidgetBuilder builder) {
+  Route<T> _route<T>(RouteSettings settings, WidgetBuilder builder) {
     if (defaultTargetPlatform == TargetPlatform.iOS) {
-      return CupertinoPageRoute<void>(settings: settings, builder: builder);
+      return CupertinoPageRoute<T>(settings: settings, builder: builder);
     }
-    return MaterialPageRoute<void>(settings: settings, builder: builder);
+    return MaterialPageRoute<T>(settings: settings, builder: builder);
   }
+}
+
+class _InvalidManagerRoutePage extends StatelessWidget {
+  const _InvalidManagerRoutePage();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    body: Center(child: Text('Không thể mở bước tạo dịch vụ. Hãy quay lại.')),
+  );
 }

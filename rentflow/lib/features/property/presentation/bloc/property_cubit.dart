@@ -9,17 +9,30 @@ class PropertyCubit extends Cubit<PropertyState> {
   PropertyCubit(this._repository) : super(const PropertyLoading());
 
   final PropertyRepository _repository;
+  int _generation = 0;
+  bool _submitting = false;
+
+  void reset() {
+    _generation++;
+    _submitting = false;
+    emit(const PropertyLoading());
+  }
 
   Future<void> load() async {
+    if (_submitting) return;
+    final generation = ++_generation;
+    final previous = state;
+    emit(const PropertyLoading());
     try {
       final portfolio = await _repository.getPortfolio();
-      final previous = state;
+      if (isClosed || generation != _generation) return;
       emit(
         previous is PropertyLoaded
             ? previous.copyWith(portfolio: portfolio)
             : PropertyLoaded(portfolio: portfolio),
       );
     } catch (error) {
+      if (isClosed || generation != _generation) return;
       emit(PropertyFailure('Không thể tải danh sách nhà trọ: $error'));
     }
   }
@@ -52,29 +65,62 @@ class PropertyCubit extends Cubit<PropertyState> {
     required int floorCount,
     required PropertyStatus status,
   }) async {
-    final property = await _repository.addProperty(
-      name: name,
-      address: address,
-      ownerId: ownerId,
-      floorCount: floorCount,
-      status: status,
-    );
-    await _refresh();
-    return property;
+    return _submit((generation) async {
+      final property = await _repository.addProperty(
+        name: name,
+        address: address,
+        ownerId: ownerId,
+        floorCount: floorCount,
+        status: status,
+      );
+      await _refresh(generation);
+      return property;
+    });
   }
 
   Future<void> updateProperty(PropertyRecord property) async {
-    await _repository.updateProperty(property);
-    await _refresh();
+    await _submit((generation) async {
+      await _repository.updateProperty(property);
+      await _refresh(generation);
+    });
+  }
+
+  Future<T> _submit<T>(Future<T> Function(int) action) async {
+    if (_submitting) throw StateError('Đang lưu nhà trọ.');
+    _submitting = true;
+    final generation = _generation;
+    final current = state;
+    if (current is PropertyLoaded) emit(current.copyWith(submitting: true));
+    try {
+      final result = await action(generation);
+      if (generation != _generation) {
+        throw StateError('Phiên đăng nhập đã thay đổi.');
+      }
+      return result;
+    } finally {
+      if (generation == _generation) {
+        _submitting = false;
+        final current = state;
+        if (!isClosed && current is PropertyLoaded) {
+          emit(current.copyWith(submitting: false));
+        }
+      }
+    }
   }
 
   Future<void> deleteProperty(String propertyId) async {
     await _repository.deleteProperty(propertyId);
-    await _refresh();
+    await _refresh(_generation);
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh(int generation) async {
+    if (generation != _generation) {
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    }
     final portfolio = await _repository.getPortfolio();
+    if (generation != _generation || isClosed) {
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    }
     final current = state;
     if (current is PropertyLoaded) {
       emit(current.copyWith(portfolio: portfolio));

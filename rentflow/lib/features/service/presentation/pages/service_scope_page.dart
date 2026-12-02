@@ -11,12 +11,35 @@ import '../widgets/service_step_indicator.dart';
 import '../widgets/service_ui.dart';
 
 class ServiceScopePage extends StatefulWidget {
-  const ServiceScopePage({required this.draft, super.key});
+  const ServiceScopePage({
+    required this.draft,
+    this.initialRoomId,
+    this.returnToCaller = false,
+    this.allowedScopes = ServiceScopeType.values,
+    super.key,
+  });
 
   final ServiceDraft draft;
+  final String? initialRoomId;
+  final bool returnToCaller;
+  final List<ServiceScopeType> allowedScopes;
 
   @override
   State<ServiceScopePage> createState() => _ServiceScopePageState();
+}
+
+class ServiceScopePageArguments {
+  const ServiceScopePageArguments({
+    required this.draft,
+    this.initialRoomId,
+    this.returnToCaller = false,
+    this.allowedScopes = ServiceScopeType.values,
+  });
+
+  final ServiceDraft draft;
+  final String? initialRoomId;
+  final bool returnToCaller;
+  final List<ServiceScopeType> allowedScopes;
 }
 
 class _ServiceScopePageState extends State<ServiceScopePage> {
@@ -26,6 +49,13 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
   String? _expandedPropertyId;
   String? _errorMessage;
   bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialRoomId = widget.initialRoomId;
+    if (initialRoomId != null) _selectedRoomIds.add(initialRoomId);
+  }
 
   void _selectScope(ServiceScopeType scope) {
     setState(() {
@@ -63,6 +93,10 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
             : const [],
       );
       if (!mounted) return;
+      if (widget.returnToCaller) {
+        Navigator.of(context).pop(service);
+        return;
+      }
       Navigator.of(context).pushNamedAndRemoveUntil(
         AppRoutes.serviceComplete,
         (route) => route.settings.name == AppRoutes.services,
@@ -120,7 +154,7 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            for (final scope in ServiceScopeType.values) ...[
+                            for (final scope in widget.allowedScopes) ...[
                               ServiceScopeCard(
                                 scope: scope,
                                 selected: _scope == scope,
@@ -173,7 +207,14 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
                                   property: property,
                                   selectProperties: false,
                                   selected: false,
-                                  expanded: _expandedPropertyId == property.id,
+                                  expanded:
+                                      _expandedPropertyId == property.id ||
+                                      (_expandedPropertyId == null &&
+                                          widget.initialRoomId != null &&
+                                          property.rooms.any(
+                                            (room) =>
+                                                room.id == widget.initialRoomId,
+                                          )),
                                   selectedRoomIds: _selectedRoomIds,
                                   onPropertyChanged: (_) {},
                                   onExpansionChanged: (expanded) =>

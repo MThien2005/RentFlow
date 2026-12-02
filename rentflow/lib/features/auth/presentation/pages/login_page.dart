@@ -10,6 +10,7 @@ import '../../domain/entities/auth_user.dart';
 import '../bloc/auth_cubit.dart';
 import '../bloc/auth_state.dart';
 import '../widgets/login_form.dart';
+import '../widgets/registration_pending_form.dart';
 import '../widgets/rentflow_logo.dart';
 
 class LoginPage extends StatelessWidget {
@@ -79,15 +80,52 @@ class LoginPage extends StatelessWidget {
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 470),
-                            child: LoginForm(
-                              isDark: isDark,
-                              isSubmitting: authState is AuthLoading,
-                              onSignIn: (username, password, role) => context
-                                  .read<AuthCubit>()
-                                  .signIn(username, password, role),
-                              onAuthIntent: (intent) =>
-                                  _showAuthUnavailable(context, intent),
-                            ),
+                            child: authState is AuthTenantPending
+                                ? const TenantLinkPending()
+                                : authState is AuthRegistrationPending
+                                ? RegistrationPendingForm(state: authState)
+                                : LoginForm(
+                                    isDark: isDark,
+                                    isSubmitting: authState is AuthLoading,
+                                    onSignIn: (username, password, role) =>
+                                        context.read<AuthCubit>().signIn(
+                                          username,
+                                          password,
+                                          role,
+                                        ),
+                                    onAuthIntent: (intent) =>
+                                        _showAuthUnavailable(context, intent),
+                                    onRegister:
+                                        context
+                                            .read<AuthCubit>()
+                                            .supportsSession
+                                        ? (
+                                            name,
+                                            email,
+                                            phone,
+                                            password,
+                                            role,
+                                          ) => context
+                                              .read<AuthCubit>()
+                                              .register(
+                                                email,
+                                                password,
+                                                RegistrationDraft(
+                                                  role: role,
+                                                  fullName: name,
+                                                  phoneNumber: phone,
+                                                ),
+                                              )
+                                        : null,
+                                    onResetPassword:
+                                        context
+                                            .read<AuthCubit>()
+                                            .supportsSession
+                                        ? context
+                                              .read<AuthCubit>()
+                                              .resetPassword
+                                        : null,
+                                  ),
                           ),
                         ),
                       ),
