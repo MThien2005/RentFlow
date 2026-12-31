@@ -13,8 +13,8 @@ class RenterExtraModel {
   });
 
   final String email;
-  final DateTime birthDate;
-  final RenterGender gender;
+  final DateTime? birthDate;
+  final RenterGender? gender;
   final String nationalId;
   final String hometown;
   final String? fullName;

@@ -5,10 +5,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/router/owner_route_arguments.dart';
 import '../../../bill/domain/entities/invoice_creation.dart';
+import '../../../contract/domain/repositories/owner_contract_repository.dart';
+import '../../../contract/presentation/bloc/owner_contract_create_cubit.dart';
+import '../../../contract/presentation/widgets/owner_contract_create_dialog.dart';
 import '../../../../core/utils/vn_format.dart'
     show VndInputFormatter, parseVndAmount;
 import '../../domain/entities/room_records.dart';
+import '../../domain/repositories/room_repository.dart';
 import '../bloc/room_cubit.dart';
+import '../bloc/room_state.dart';
 import '../widgets/room_ui.dart';
 
 class RoomDetailPage extends StatefulWidget {
@@ -27,7 +32,8 @@ class RoomDetailPage extends StatefulWidget {
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
 
-class _RoomDetailPageState extends State<RoomDetailPage> {
+class _RoomDetailPageState extends State<RoomDetailPage>
+    with WidgetsBindingObserver {
   late Future<RoomDetail?> _detailFuture;
   late int _selectedTab;
   var _autoCreateTenancyStarted = false;
@@ -35,8 +41,20 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _selectedTab = widget.initialTab;
     _detailFuture = context.read<RoomCubit>().getRoomDetail(widget.roomId);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) _reload();
   }
 
   void _reload() {
@@ -80,9 +98,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     if (snapshot.hasError || detail == null) {
                       return _DetailError(
                         onBack: () => Navigator.of(context).maybePop(),
+                        onRetry: _reload,
+                        message: snapshot.hasError
+                            ? 'Không thể tải thông tin phòng: ${snapshot.error}'
+                            : 'Không tìm thấy thông tin phòng.',
                       );
                     }
                     if (widget.openCreateTenancy &&
+                        detail.canCreateTenancy &&
                         !_autoCreateTenancyStarted) {
                       _autoCreateTenancyStarted = true;
                       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -100,7 +123,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       onOpenContract: () => _showContractDetails(detail),
                       onOpenInvoice: _showInvoiceDetails,
                       onUpdateStatus: () => _openStatus(detail),
-                      onDelete: () => _showDeletePlaceholder(detail),
+                      onDelete: () => _removeRoom(detail),
+                      onDeleteReading: (readingId) =>
+                          _deleteUtilityReading(detail, readingId),
                     );
                   },
                 ),
@@ -123,9 +148,21 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
               child: SizedBox(
                 height: 82,
                 child: _QuickActions(
-                  onRecordUtilities: _recordUtilities,
-                  onCreateInvoice: _createInvoice,
-                  onCreateTenancy: detail.room.status == RoomStatus.vacant
+                  onRecordUtilities: detail.utilityReadingsAvailable
+                      ? () => _recordUtilities(detail)
+                      : null,
+                  onCreateInvoice: () {
+                    if (detail.canCreateInvoice) {
+                      _createInvoice();
+                    } else {
+                      _showMessage(
+                        detail.invoiceEligibilityReason ??
+                            'Phòng chưa đủ điều kiện tạo hóa đơn.',
+                      );
+                    }
+                  },
+                  showCreateTenancy: detail.canCreateTenancy,
+                  onCreateTenancy: detail.canCreateTenancy
                       ? () => _createTenancy(detail)
                       : null,
                 ),
@@ -138,6 +175,15 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   Future<void> _showMenu() async {
+    RoomDetail? snapshot;
+    try {
+      snapshot = await _detailFuture;
+    } catch (error) {
+      if (mounted) _showMessage('Không thể tải thông tin phòng: $error');
+      return;
+    }
+    if (!mounted || snapshot == null) return;
+    final detail = snapshot;
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: RoomPalette.of(context).surface,
@@ -156,30 +202,30 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
               title: const Text('Chỉnh sửa phòng'),
               onTap: () => Navigator.pop(sheetContext, 'edit'),
             ),
-            ListTile(
-              leading: Icon(
-                Icons.person_add_alt_1_rounded,
-                color: RoomPalette.of(context).cyan,
+            if (detail.canCreateTenancy)
+              ListTile(
+                leading: Icon(
+                  Icons.person_add_alt_1_rounded,
+                  color: RoomPalette.of(context).cyan,
+                ),
+                title: const Text('Thêm người thuê / tạo hợp đồng'),
+                onTap: () => Navigator.pop(sheetContext, 'tenant'),
               ),
-              title: const Text('Thêm người thuê / tạo hợp đồng'),
-              onTap: () => Navigator.pop(sheetContext, 'tenant'),
-            ),
           ],
         ),
       ),
     );
     if (!mounted) return;
-    final detail = await _detailFuture;
-    if (detail == null) return;
     if (action == 'edit') await _editRoom(detail);
     if (action == 'tenant') await _createTenancy(detail);
   }
 
   Future<void> _editRoom(RoomDetail detail) async {
-    await Navigator.of(context).pushNamed(
+    final updated = await Navigator.of(context).pushNamed(
       AppRoutes.roomEdit,
       arguments: RoomFormRouteArguments(roomId: detail.room.id),
     );
+    if (mounted && updated == true) _reload();
   }
 
   Future<void> _openStatus(RoomDetail detail) async {
@@ -191,8 +237,44 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   Future<void> _createTenancy(RoomDetail detail) async {
-    if (detail.room.status == RoomStatus.occupied) {
-      _showMessage('Phòng này đã có người thuê.');
+    if (!detail.canCreateTenancy) {
+      _showMessage('Không thể tạo hợp đồng khi dữ liệu phòng chưa nhất quán.');
+      return;
+    }
+    if (!detail.businessDataAvailable) {
+      final roomCubit = context.read<RoomCubit>();
+      if (roomCubit.state is! RoomLoaded) await roomCubit.load();
+      if (!mounted) return;
+      final state = roomCubit.state;
+      if (state is RoomFailure) {
+        _showMessage(state.message);
+        return;
+      }
+      if (state is! RoomLoaded ||
+          !state.inventory.rooms.any(
+            (room) =>
+                room.id == detail.room.id && room.status == RoomStatus.vacant,
+          )) {
+        _showMessage('Phòng này không còn trống. Vui lòng tải lại.');
+        return;
+      }
+      final repository = context.read<OwnerContractRepository>();
+      final id = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => BlocProvider(
+          create: (_) => OwnerContractCreateCubit(repository),
+          child: OwnerContractCreateDialog(
+            inventory: state.inventory,
+            initialRoom: detail.room,
+          ),
+        ),
+      );
+      if (!mounted || id == null) return;
+      await roomCubit.load();
+      if (!mounted) return;
+      _reload();
+      _showMessage('Đã tạo hợp đồng.');
       return;
     }
     final tenant = await showDialog<_TenantDraft>(
@@ -211,10 +293,15 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     );
   }
 
-  Future<void> _recordUtilities() async {
+  Future<void> _recordUtilities(RoomDetail detail) async {
+    final now = DateTime.now();
+    final periodStart = DateTime(now.year, now.month);
     final draft = await showDialog<_UtilityDraft>(
       context: context,
-      builder: (_) => const _UtilityDialog(),
+      builder: (_) => _UtilityDialog(
+        readings: detail.utilityReadings,
+        initialPeriodStart: periodStart,
+      ),
     );
     if (draft == null || !mounted) return;
     await _runAction(
@@ -223,22 +310,26 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         electricityKwh: draft.electricityKwh,
         waterM3: draft.waterM3,
         note: draft.note,
+        initialElectricityPreviousReading:
+            draft.initialElectricityPreviousReading,
+        initialWaterPreviousReading: draft.initialWaterPreviousReading,
+        periodStart: draft.periodStart,
       ),
-      'Đã lưu chỉ số điện nước.',
+      'Đã xác nhận và lưu chỉ số điện nước.',
     );
   }
 
   Future<void> _createInvoice() async {
     final detail = await _detailFuture;
     if (!mounted || detail == null) return;
-    final created = await Navigator.of(context).pushNamed<bool>(
+    final created = await Navigator.of(context).pushNamed<String>(
       AppRoutes.billCreate,
       arguments: InvoiceCreationRouteArguments(
         propertyId: detail.room.propertyId,
         roomId: detail.room.id,
       ),
     );
-    if (!mounted || created != true) return;
+    if (!mounted || created == null) return;
     _reload();
     _showMessage('Đã tạo hóa đơn.');
   }
@@ -258,23 +349,58 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     }
   }
 
-  void _showTenantDetails(RoomDetail detail) {
-    final tenant = detail.tenant;
-    if (tenant == null) return;
-    _showRecordSheet(
-      title: 'Thông tin người thuê',
-      children: [
-        _SheetLine(label: 'Họ và tên', value: tenant.fullName),
-        _SheetLine(label: 'Số điện thoại', value: tenant.phone),
-        _SheetLine(label: 'Mã phòng', value: detail.room.code),
-        _SheetLine(label: 'Nhà trọ', value: detail.property.name),
-      ],
+  Future<void> _deleteUtilityReading(
+    RoomDetail detail,
+    String readingId,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa chỉ số chưa sử dụng?'),
+        content: const Text(
+          'Chỉ số chỉ được xóa nếu chưa nằm trong hóa đơn, chưa có điều chỉnh và chưa được kỳ sau sử dụng. Lịch sử thao tác sẽ được lưu lại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Kiểm tra và xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _runAction(
+      () => context.read<RoomCubit>().deleteUtilityReading(
+        propertyId: detail.property.id,
+        readingId: readingId,
+      ),
+      'Đã xóa chỉ số chưa sử dụng.',
     );
   }
 
-  void _showContractDetails(RoomDetail detail) {
+  Future<void> _showTenantDetails(RoomDetail detail) async {
+    final tenant = detail.tenant;
+    if (tenant == null) return;
+    await Navigator.of(
+      context,
+    ).pushNamed(AppRoutes.renterDetails, arguments: tenant.id);
+    if (mounted) _reload();
+  }
+
+  Future<void> _showContractDetails(RoomDetail detail) async {
     final contract = detail.contract;
     if (contract == null) return;
+    if (detail.tenancyDataAvailable) {
+      await Navigator.of(
+        context,
+      ).pushNamed(AppRoutes.contractDetails, arguments: contract.id);
+      if (mounted) _reload();
+      return;
+    }
     _showRecordSheet(
       title: 'Hợp đồng ${contract.id}',
       children: [
@@ -357,28 +483,59 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _showDeletePlaceholder(RoomDetail detail) {
-    showDialog<void>(
+  Future<void> _removeRoom(RoomDetail detail) async {
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: RoomPalette.of(context).surface,
-        title: const Text('Xóa phòng'),
+        title: const Text('Xóa hoặc lưu trữ phòng?'),
         content: Text(
-          'Giao diện mẫu: phòng ${detail.room.code} chưa được xóa khỏi dữ liệu.',
+          'Phòng ${detail.room.code} chỉ bị xóa vĩnh viễn khi chưa có hợp đồng, hóa đơn, chỉ số, dịch vụ áp dụng hoặc yêu cầu sửa chữa. Nếu có lịch sử, phòng được lưu trữ. Hợp đồng đang hiệu lực hoặc hóa đơn chưa thanh toán sẽ chặn thao tác.',
         ),
         actions: [
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              try {
+                final action = await context.read<RoomCubit>().removeRoom(
+                  detail.room.id,
+                  archive: false,
+                );
+                if (!mounted) return;
+                Navigator.of(context).pop();
+                _showMessage(
+                  action == RoomRemovalAction.archived
+                      ? 'Đã lưu trữ phòng; lịch sử được giữ nguyên.'
+                      : 'Đã xóa phòng chưa phát sinh lịch sử.',
+                );
+              } catch (error) {
+                if (mounted) {
+                  _showMessage(
+                    error.toString().replaceFirst('Bad state: ', ''),
+                  );
+                }
+              }
+            },
             style: FilledButton.styleFrom(
-              backgroundColor: RoomPalette.of(context).blue,
+              backgroundColor: RoomPalette.of(context).red,
             ),
-            child: const Text('Đã hiểu'),
+            child: const Text('Tiếp tục'),
           ),
         ],
       ),
     );
   }
 }
+
+String _linkLabel(TenantLinkState state) => switch (state) {
+  TenantLinkState.linked => 'Đã liên kết RentFlow',
+  TenantLinkState.pending => 'Chờ chủ nhà phê duyệt',
+  TenantLinkState.unknown => 'Chưa liên kết (chưa xác định tài khoản)',
+};
 
 class _DetailHeader extends StatelessWidget {
   const _DetailHeader({required this.onMenu});
@@ -434,6 +591,7 @@ class _DetailContent extends StatelessWidget {
     required this.onOpenInvoice,
     required this.onUpdateStatus,
     required this.onDelete,
+    required this.onDeleteReading,
   });
 
   final RoomDetail detail;
@@ -446,6 +604,7 @@ class _DetailContent extends StatelessWidget {
   final ValueChanged<InvoiceRecord> onOpenInvoice;
   final VoidCallback onUpdateStatus;
   final VoidCallback onDelete;
+  final ValueChanged<String> onDeleteReading;
 
   @override
   Widget build(BuildContext context) {
@@ -480,7 +639,10 @@ class _DetailContent extends StatelessWidget {
                         onUpdateStatus: onUpdateStatus,
                         onDelete: onDelete,
                       ),
-                      _ => _RoomHistoryTab(detail: detail),
+                      _ => _RoomHistoryTab(
+                        detail: detail,
+                        onDeleteReading: onDeleteReading,
+                      ),
                     },
                   ],
                 ),
@@ -501,29 +663,31 @@ class _RoomGallery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (context) => Dialog.fullscreen(
-          backgroundColor: Colors.black,
-          child: Stack(
-            children: [
-              Center(
-                child: InteractiveViewer(
-                  child: Image.asset(asset, fit: BoxFit.contain),
+      onTap: asset.isEmpty
+          ? null
+          : () => showDialog<void>(
+              context: context,
+              builder: (context) => Dialog.fullscreen(
+                backgroundColor: Colors.black,
+                child: Stack(
+                  children: [
+                    Center(
+                      child: InteractiveViewer(
+                        child: Image.asset(asset, fit: BoxFit.contain),
+                      ),
+                    ),
+                    Positioned(
+                      top: MediaQuery.paddingOf(context).top + 8,
+                      right: 12,
+                      child: IconButton.filledTonal(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Positioned(
-                top: MediaQuery.paddingOf(context).top + 8,
-                right: 12,
-                child: IconButton.filledTonal(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(15),
         child: Stack(
@@ -560,14 +724,15 @@ class _RoomGallery extends StatelessWidget {
                             child: Image.asset(asset, fit: BoxFit.contain),
                           ),
                         ),
-                        Positioned(
-                          top: MediaQuery.paddingOf(context).top + 8,
-                          right: 12,
-                          child: IconButton.filledTonal(
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close_rounded),
+                        if (asset.isNotEmpty)
+                          Positioned(
+                            top: MediaQuery.paddingOf(context).top + 8,
+                            right: 12,
+                            child: IconButton.filledTonal(
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -580,47 +745,53 @@ class _RoomGallery extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned(
-              left: 8,
-              top: 0,
-              bottom: 0,
-              child: _GalleryArrow(
-                icon: Icons.chevron_left_rounded,
-                enabled: false,
-                onPressed: () {},
-              ),
-            ),
-            Positioned(
-              right: 8,
-              top: 0,
-              bottom: 0,
-              child: _GalleryArrow(
-                icon: Icons.chevron_right_rounded,
-                enabled: false,
-                onPressed: () {},
-              ),
-            ),
-            Positioned(
-              right: 12,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: RoomPalette.of(
-                    context,
-                  ).background.withValues(alpha: .82),
-                  borderRadius: BorderRadius.circular(20),
+            if (asset.isNotEmpty)
+              Positioned(
+                left: 8,
+                top: 0,
+                bottom: 0,
+                child: _GalleryArrow(
+                  icon: Icons.chevron_left_rounded,
+                  enabled: false,
+                  onPressed: () {},
                 ),
-                child: Text(
-                  '1/1',
-                  style: TextStyle(
-                    color: RoomPalette.of(context).text,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+              ),
+            if (asset.isNotEmpty)
+              Positioned(
+                right: 8,
+                top: 0,
+                bottom: 0,
+                child: _GalleryArrow(
+                  icon: Icons.chevron_right_rounded,
+                  enabled: false,
+                  onPressed: () {},
+                ),
+              ),
+            if (asset.isNotEmpty)
+              Positioned(
+                right: 12,
+                bottom: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: RoomPalette.of(
+                      context,
+                    ).background.withValues(alpha: .82),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '1/1',
+                    style: TextStyle(
+                      color: RoomPalette.of(context).text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -709,7 +880,7 @@ class _RoomOverview extends StatelessWidget {
             Expanded(
               child: _OverviewItem(
                 icon: Icons.open_in_full_rounded,
-                value: '${detail.room.areaSqm.toStringAsFixed(0)} m²',
+                value: '${detail.room.areaSqm} m²',
               ),
             ),
           ],
@@ -864,51 +1035,38 @@ class _RoomInformationTab extends StatelessWidget {
                 label: 'Trạng thái',
                 valueWidget: RoomStatusBadge(status: detail.room.status),
               ),
-              const _DetailLine(
+              _DetailLine(
                 icon: Icons.notes_rounded,
                 label: 'Ghi chú',
-                value: 'Phòng rộng, có cửa sổ',
-              ),
-              const _DetailLine(
-                icon: Icons.calendar_month_outlined,
-                label: 'Ngày tạo',
-                value: '17/11/2026',
-              ),
-              const _DetailLine(
-                icon: Icons.update_rounded,
-                label: 'Ngày cập nhật',
-                value: '17/11/2026',
+                value: detail.room.note.isEmpty
+                    ? 'Chưa có ghi chú'
+                    : detail.room.note,
                 isLast: true,
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit_outlined, size: 17),
-                      label: const Text('Chỉnh sửa'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: RoomPalette.of(context).cyan,
-                        side: BorderSide(color: RoomPalette.of(context).border),
-                        minimumSize: const Size.fromHeight(46),
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final palette = RoomPalette.of(context);
+                  final deleteButton = OutlinedButton.icon(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                    label: const Text(
+                      'Xóa hoặc lưu trữ phòng',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: null,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                      label: const Text('Xóa phòng (chưa khả dụng)'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: RoomPalette.of(context).red,
-                        side: BorderSide(color: RoomPalette.of(context).border),
-                        minimumSize: const Size.fromHeight(46),
-                      ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.red,
+                      side: BorderSide(color: palette.border),
+                      minimumSize: const Size.fromHeight(46),
                     ),
-                  ),
-                ],
+                  );
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    child: deleteButton,
+                  );
+                },
               ),
             ],
           ),
@@ -958,12 +1116,25 @@ class _TenantPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          if (tenant == null)
+          if (detail.tenancyInconsistent)
+            const _EmptyRecord(
+              title: 'Dữ liệu phòng và hợp đồng chưa nhất quán',
+              actionLabel: 'Vui lòng kiểm tra lại dữ liệu.',
+              icon: Icons.warning_amber_rounded,
+            )
+          else if (!detail.businessDataAvailable &&
+              !detail.tenancyDataAvailable)
+            const _EmptyRecord(
+              title: 'Dữ liệu người thuê chưa được kết nối',
+              actionLabel: 'Thông tin sẽ hiển thị sau khi kết nối.',
+              icon: Icons.person_outline_rounded,
+            )
+          else if (tenant == null)
             _EmptyRecord(
               title: 'Chưa có người thuê',
               actionLabel: 'Thêm người thuê / tạo hợp đồng',
               icon: Icons.person_add_alt_1_rounded,
-              onPressed: onCreateTenancy,
+              onPressed: detail.canCreateTenancy ? onCreateTenancy : null,
             )
           else
             Material(
@@ -1006,6 +1177,25 @@ class _TenantPanel extends StatelessWidget {
                                     color: RoomPalette.of(context).secondary,
                                   ),
                             ),
+                            if (detail.tenancyDataAvailable) ...[
+                              if (tenant.email?.isNotEmpty == true)
+                                Text(
+                                  tenant.email!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: RoomPalette.of(
+                                          context,
+                                        ).secondary,
+                                      ),
+                                ),
+                              Text(
+                                'Đang thuê · ${_linkLabel(tenant.linkState)}',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: RoomPalette.of(context).secondary,
+                                    ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1050,16 +1240,27 @@ class _CurrentContractPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 5),
-          if (contract == null)
+          if (detail.tenancyInconsistent)
+            const _EmptyRecord(
+              title: 'Dữ liệu phòng và hợp đồng chưa nhất quán',
+              actionLabel: 'Vui lòng kiểm tra lại dữ liệu.',
+              icon: Icons.warning_amber_rounded,
+            )
+          else if (!detail.businessDataAvailable &&
+              !detail.tenancyDataAvailable)
+            const _EmptyRecord(
+              title: 'Dữ liệu hợp đồng chưa được kết nối',
+              actionLabel: 'Thông tin sẽ hiển thị sau khi kết nối.',
+              icon: Icons.description_outlined,
+            )
+          else if (contract == null)
             _EmptyRecord(
               title: 'Chưa có hợp đồng',
-              actionLabel: detail.room.status == RoomStatus.vacant
+              actionLabel: detail.canCreateTenancy
                   ? 'Tạo hợp đồng'
                   : 'Chưa có hợp đồng liên kết',
               icon: Icons.note_add_outlined,
-              onPressed: detail.room.status == RoomStatus.vacant
-                  ? onCreateTenancy
-                  : null,
+              onPressed: detail.canCreateTenancy ? onCreateTenancy : null,
             )
           else ...[
             _DetailLine(
@@ -1077,8 +1278,29 @@ class _CurrentContractPanel extends StatelessWidget {
               icon: Icons.event_outlined,
               label: 'Ngày kết thúc',
               value: formatDate(contract.endDate),
-              isLast: true,
             ),
+            if (detail.tenancyDataAvailable) ...[
+              const _DetailLine(
+                icon: Icons.verified_outlined,
+                label: 'Trạng thái',
+                value: 'Đang hiệu lực',
+              ),
+              _DetailLine(
+                icon: Icons.payments_outlined,
+                label: 'Giá thuê hợp đồng',
+                value: '${formatVnd(contract.monthlyRentVnd!)} đ/tháng',
+              ),
+              _DetailLine(
+                icon: Icons.account_balance_wallet_outlined,
+                label: 'Tiền đặt cọc',
+                value: '${formatVnd(contract.depositVnd)} đ',
+                isLast: true,
+              ),
+              TextButton(
+                onPressed: onOpenContract,
+                child: const Text('Xem chi tiết hợp đồng'),
+              ),
+            ],
             Align(
               alignment: Alignment.centerRight,
               child: Container(
@@ -1111,9 +1333,10 @@ class _CurrentContractPanel extends StatelessWidget {
 }
 
 class _RoomHistoryTab extends StatelessWidget {
-  const _RoomHistoryTab({required this.detail});
+  const _RoomHistoryTab({required this.detail, required this.onDeleteReading});
 
   final RoomDetail detail;
+  final ValueChanged<String> onDeleteReading;
 
   @override
   Widget build(BuildContext context) {
@@ -1123,11 +1346,18 @@ class _RoomHistoryTab extends StatelessWidget {
         children: [
           const RoomSectionTitle('Lịch sử phòng'),
           const SizedBox(height: 10),
-          const _EmptyRecord(
-            title: 'Chưa có lịch sử thay đổi',
-            actionLabel: 'Dữ liệu lịch sử sẽ hiển thị sau khi kết nối dữ liệu',
-            icon: Icons.history_rounded,
-          ),
+          if (detail.utilityReadings.isEmpty)
+            const _EmptyRecord(
+              title: 'Chưa có lịch sử chỉ số điện nước',
+              actionLabel: 'Chỉ số đã xác nhận sẽ hiển thị tại đây',
+              icon: Icons.history_rounded,
+            )
+          else
+            for (final reading in detail.utilityReadings)
+              _UtilityHistoryCard(
+                reading: reading,
+                onDeleteReading: onDeleteReading,
+              ),
           const SizedBox(height: 8),
           Text(
             'Phòng ${detail.room.code}',
@@ -1136,6 +1366,117 @@ class _RoomHistoryTab extends StatelessWidget {
               fontSize: 12,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UtilityHistoryCard extends StatelessWidget {
+  const _UtilityHistoryCard({
+    required this.reading,
+    required this.onDeleteReading,
+  });
+
+  final UtilityReadingRecord reading;
+  final ValueChanged<String> onDeleteReading;
+
+  @override
+  Widget build(BuildContext context) {
+    String meterValue({
+      required int? previous,
+      required int? current,
+      required int? consumed,
+      required String unit,
+    }) {
+      if (current == null) return 'Chưa ghi nhận';
+      final before = previous == null ? '—' : '$previous';
+      final usage = consumed == null ? '' : ' · Tiêu thụ $consumed $unit';
+      return '$before → $current $unit$usage';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: RoomPalette.of(context).background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: RoomPalette.of(context).border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Kỳ ${reading.billingPeriod ?? '${reading.recordedAt.month.toString().padLeft(2, '0')}/${reading.recordedAt.year}'}',
+                  style: TextStyle(
+                    color: RoomPalette.of(context).text,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                'Đã xác nhận',
+                style: TextStyle(
+                  color: RoomPalette.of(context).cyan,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          _SheetLine(
+            label: 'Điện',
+            value: meterValue(
+              previous: reading.electricityPreviousReading,
+              current: reading.electricityKwh,
+              consumed: reading.electricityConsumption,
+              unit: 'kWh',
+            ),
+          ),
+          if (reading.electricityReadingId != null ||
+              reading.waterReadingId != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  if (reading.electricityReadingId != null)
+                    TextButton.icon(
+                      onPressed: () =>
+                          onDeleteReading(reading.electricityReadingId!),
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: const Text('Xóa điện'),
+                    ),
+                  if (reading.waterReadingId != null)
+                    TextButton.icon(
+                      onPressed: () => onDeleteReading(reading.waterReadingId!),
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: const Text('Xóa nước'),
+                    ),
+                ],
+              ),
+            ),
+          _SheetLine(
+            label: 'Nước',
+            value: meterValue(
+              previous: reading.waterPreviousReading,
+              current: reading.waterM3,
+              consumed: reading.waterConsumption,
+              unit: 'm³',
+            ),
+          ),
+          if (reading.note.isNotEmpty)
+            Text(
+              reading.note,
+              style: TextStyle(
+                color: RoomPalette.of(context).muted,
+                fontSize: 12,
+              ),
+            ),
         ],
       ),
     );
@@ -1262,11 +1603,13 @@ class _QuickActions extends StatelessWidget {
   const _QuickActions({
     required this.onRecordUtilities,
     required this.onCreateInvoice,
+    required this.showCreateTenancy,
     this.onCreateTenancy,
   });
 
-  final VoidCallback onRecordUtilities;
-  final VoidCallback onCreateInvoice;
+  final VoidCallback? onRecordUtilities;
+  final VoidCallback? onCreateInvoice;
+  final bool showCreateTenancy;
   final VoidCallback? onCreateTenancy;
 
   @override
@@ -1295,13 +1638,13 @@ class _QuickActions extends StatelessWidget {
               onTap: onCreateInvoice,
             ),
           ),
-          if (onCreateTenancy != null) ...[
+          if (showCreateTenancy) ...[
             const SizedBox(width: 8),
             Expanded(
               child: _QuickActionButton(
                 icon: Icons.person_add_alt_1_rounded,
                 label: 'Tạo hợp đồng',
-                onTap: onCreateTenancy!,
+                onTap: onCreateTenancy,
               ),
             ),
           ],
@@ -1321,49 +1664,54 @@ class _QuickActionButton extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool primary;
 
   @override
   Widget build(BuildContext context) {
-    final foreground = primary
+    final foreground = onTap == null
+        ? RoomPalette.of(context).muted
+        : primary
         ? RoomPalette.of(context).text
         : RoomPalette.of(context).secondary;
     return Material(
-      color: primary
+      color: primary && onTap != null
           ? RoomPalette.of(context).blue
           : RoomPalette.of(context).surface,
       borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 62),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: primary
-                ? null
-                : Border.all(color: RoomPalette.of(context).border),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: foreground, size: 19),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+      child: Tooltip(
+        message: onTap == null ? 'Chức năng chưa được kết nối.' : '',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(13),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 62),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(13),
+              border: primary && onTap != null
+                  ? null
+                  : Border.all(color: RoomPalette.of(context).border),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: foreground, size: 19),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1456,15 +1804,31 @@ class _TenantDialogState extends State<_TenantDialog> {
 }
 
 class _UtilityDraft {
-  const _UtilityDraft(this.electricityKwh, this.waterM3, this.note);
+  const _UtilityDraft({
+    required this.electricityKwh,
+    required this.waterM3,
+    required this.note,
+    required this.periodStart,
+    this.initialElectricityPreviousReading,
+    this.initialWaterPreviousReading,
+  });
 
   final int electricityKwh;
   final int waterM3;
   final String note;
+  final DateTime periodStart;
+  final int? initialElectricityPreviousReading;
+  final int? initialWaterPreviousReading;
 }
 
 class _UtilityDialog extends StatefulWidget {
-  const _UtilityDialog();
+  const _UtilityDialog({
+    required this.readings,
+    required this.initialPeriodStart,
+  });
+
+  final List<UtilityReadingRecord> readings;
+  final DateTime initialPeriodStart;
 
   @override
   State<_UtilityDialog> createState() => _UtilityDialogState();
@@ -1474,12 +1838,101 @@ class _UtilityDialogState extends State<_UtilityDialog> {
   final _formKey = GlobalKey<FormState>();
   final _electricityController = TextEditingController();
   final _waterController = TextEditingController();
+  final _previousElectricityController = TextEditingController();
+  final _previousWaterController = TextEditingController();
   final _noteController = TextEditingController(text: 'Kỳ hiện tại');
+  bool _enterConsumption = false;
+  late DateTime _periodStart;
+
+  String get _billingPeriod =>
+      '${_periodStart.month.toString().padLeft(2, '0')}/${_periodStart.year}';
+
+  UtilityReadingRecord? _latestBefore(
+    int? Function(UtilityReadingRecord) value,
+  ) {
+    final eligible =
+        widget.readings
+            .where(
+              (reading) =>
+                  reading.effectivePeriodStart.isBefore(_periodStart) &&
+                  value(reading) != null,
+            )
+            .toList()
+          ..sort(
+            (left, right) =>
+                right.effectivePeriodStart.compareTo(left.effectivePeriodStart),
+          );
+    return eligible.isEmpty ? null : eligible.first;
+  }
+
+  int? get _previousElectricity =>
+      _latestBefore((reading) => reading.electricityKwh)?.electricityKwh;
+
+  int? get _previousWater =>
+      _latestBefore((reading) => reading.waterM3)?.waterM3;
+
+  bool get _periodAlreadyRecorded => widget.readings.any(
+    (reading) => reading.effectivePeriodStart.isAtSameMomentAs(_periodStart),
+  );
+
+  bool get _periodIsNotLatest => widget.readings.any(
+    (reading) => !reading.effectivePeriodStart.isBefore(_periodStart),
+  );
+
+  String? get _periodError {
+    if (_periodAlreadyRecorded) return 'Kỳ $_billingPeriod đã có chỉ số.';
+    if (_periodIsNotLatest) {
+      return 'Chỉ có thể ghi kỳ sau kỳ gần nhất đã xác nhận.';
+    }
+    return null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _periodStart = DateTime(
+      widget.initialPeriodStart.year,
+      widget.initialPeriodStart.month,
+    );
+    _syncPreviousReadings();
+  }
+
+  void _syncPreviousReadings() {
+    final electricity = _previousElectricity;
+    final water = _previousWater;
+    if (electricity == null) {
+      _previousElectricityController.clear();
+    } else {
+      _previousElectricityController.text = '$electricity';
+    }
+    if (water == null) {
+      _previousWaterController.clear();
+    } else {
+      _previousWaterController.text = '$water';
+    }
+  }
+
+  Future<void> _selectPeriod() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _periodStart,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035, 12, 31),
+      helpText: 'Chọn kỳ ghi chỉ số',
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _periodStart = DateTime(selected.year, selected.month);
+      _syncPreviousReadings();
+    });
+  }
 
   @override
   void dispose() {
     _electricityController.dispose();
     _waterController.dispose();
+    _previousElectricityController.dispose();
+    _previousWaterController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -1490,25 +1943,141 @@ class _UtilityDialogState extends State<_UtilityDialog> {
     title: const Text('Ghi chỉ số điện nước'),
     content: Form(
       key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _dialogField(
-            context,
-            _electricityController,
-            'Điện (kWh)',
-            keyboardType: TextInputType.number,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _selectPeriod,
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: Text('Kỳ ghi nhận: $_billingPeriod'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: RoomPalette.of(context).blue,
+                  ),
+                ),
+              ),
+              if (_periodError case final error?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      error,
+                      style: TextStyle(color: RoomPalette.of(context).red),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.speed_outlined),
+                    label: Text('Chỉ số công tơ'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.bolt_outlined),
+                    label: Text('Số đã dùng'),
+                  ),
+                ],
+                selected: {_enterConsumption},
+                onSelectionChanged: (selection) =>
+                    setState(() => _enterConsumption = selection.single),
+              ),
+              const SizedBox(height: 12),
+              if (_previousElectricity == null)
+                _dialogField(
+                  context,
+                  _previousElectricityController,
+                  'Chỉ số điện bàn giao (kWh)',
+                  keyboardType: TextInputType.number,
+                  minimumValue: 0,
+                )
+              else
+                _dialogField(
+                  context,
+                  _previousElectricityController,
+                  'Chỉ số điện kỳ trước (kWh)',
+                  keyboardType: TextInputType.number,
+                  minimumValue: 0,
+                  readOnly: true,
+                ),
+              const SizedBox(height: 12),
+              _dialogField(
+                context,
+                _electricityController,
+                _enterConsumption
+                    ? 'Điện đã dùng trong kỳ (kWh)'
+                    : 'Chỉ số điện hiện tại (kWh)',
+                keyboardType: TextInputType.number,
+                minimumValue: 0,
+                validator: (value) => _enterConsumption
+                    ? _validateConsumption(
+                        value,
+                        _previousElectricity ??
+                            int.tryParse(_previousElectricityController.text),
+                        'điện',
+                      )
+                    : _validateCurrent(
+                        value,
+                        _previousElectricity ??
+                            int.tryParse(_previousElectricityController.text),
+                        'điện',
+                      ),
+              ),
+              const SizedBox(height: 12),
+              if (_previousWater == null)
+                _dialogField(
+                  context,
+                  _previousWaterController,
+                  'Chỉ số nước bàn giao (m³)',
+                  keyboardType: TextInputType.number,
+                  minimumValue: 0,
+                )
+              else
+                _dialogField(
+                  context,
+                  _previousWaterController,
+                  'Chỉ số nước kỳ trước (m³)',
+                  keyboardType: TextInputType.number,
+                  minimumValue: 0,
+                  readOnly: true,
+                ),
+              const SizedBox(height: 12),
+              _dialogField(
+                context,
+                _waterController,
+                _enterConsumption
+                    ? 'Nước đã dùng trong kỳ (m³)'
+                    : 'Chỉ số nước hiện tại (m³)',
+                keyboardType: TextInputType.number,
+                minimumValue: 0,
+                validator: (value) => _enterConsumption
+                    ? _validateConsumption(
+                        value,
+                        _previousWater ??
+                            int.tryParse(_previousWaterController.text),
+                        'nước',
+                      )
+                    : _validateCurrent(
+                        value,
+                        _previousWater ??
+                            int.tryParse(_previousWaterController.text),
+                        'nước',
+                      ),
+              ),
+              const SizedBox(height: 12),
+              _dialogField(context, _noteController, 'Ghi chú'),
+            ],
           ),
-          const SizedBox(height: 12),
-          _dialogField(
-            context,
-            _waterController,
-            'Nước (m³)',
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: 12),
-          _dialogField(context, _noteController, 'Ghi chú'),
-        ],
+        ),
       ),
     ),
     actions: [
@@ -1517,24 +2086,76 @@ class _UtilityDialogState extends State<_UtilityDialog> {
         child: const Text('Hủy'),
       ),
       FilledButton(
-        onPressed: () {
-          if (!(_formKey.currentState?.validate() ?? false)) return;
-          Navigator.pop(
-            context,
-            _UtilityDraft(
-              int.parse(_electricityController.text),
-              int.parse(_waterController.text),
-              _noteController.text.trim(),
-            ),
-          );
-        },
+        onPressed: _periodError != null
+            ? null
+            : () {
+                if (!(_formKey.currentState?.validate() ?? false)) return;
+                Navigator.pop(
+                  context,
+                  _UtilityDraft(
+                    electricityKwh: _storedReading(
+                      _electricityController.text,
+                      _previousElectricity ??
+                          int.parse(_previousElectricityController.text),
+                    ),
+                    waterM3: _storedReading(
+                      _waterController.text,
+                      _previousWater ??
+                          int.parse(_previousWaterController.text),
+                    ),
+                    note: _noteController.text.trim(),
+                    periodStart: _periodStart,
+                    initialElectricityPreviousReading:
+                        _previousElectricity == null
+                        ? int.parse(_previousElectricityController.text)
+                        : null,
+                    initialWaterPreviousReading: _previousWater == null
+                        ? int.parse(_previousWaterController.text)
+                        : null,
+                  ),
+                );
+              },
         style: FilledButton.styleFrom(
           backgroundColor: RoomPalette.of(context).blue,
         ),
-        child: const Text('Lưu chỉ số'),
+        child: const Text('Xác nhận chỉ số'),
       ),
     ],
   );
+
+  String? _validateCurrent(String? value, int? previous, String meter) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Vui lòng nhập chỉ số $meter.';
+    }
+    final current = int.tryParse(value.trim());
+    if (current == null || current < 0) {
+      return 'Vui lòng nhập số nguyên không âm.';
+    }
+    if (previous == null) return 'Vui lòng nhập chỉ số bàn giao.';
+    if (current < previous) {
+      return 'Chỉ số mới không được nhỏ hơn chỉ số kỳ trước.';
+    }
+    return null;
+  }
+
+  String? _validateConsumption(String? value, int? previous, String meter) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Vui lòng nhập lượng $meter đã dùng.';
+    }
+    final quantity = int.tryParse(value.trim());
+    if (quantity == null || quantity < 0 || previous == null) {
+      return 'Vui lòng nhập số nguyên không âm và chỉ số bàn giao.';
+    }
+    if (quantity > 9000000000000000 - previous) {
+      return 'Lượng dùng vượt giới hạn cho phép.';
+    }
+    return null;
+  }
+
+  int _storedReading(String value, int previous) {
+    final entered = int.parse(value.trim());
+    return _enterConsumption ? previous + entered : entered;
+  }
 }
 
 Widget _dialogField(
@@ -1544,10 +2165,13 @@ Widget _dialogField(
   TextInputType keyboardType = TextInputType.text,
   int? minimumValue,
   bool currency = false,
+  bool readOnly = false,
+  String? Function(String?)? validator,
 }) {
   return TextFormField(
     controller: controller,
     keyboardType: keyboardType,
+    readOnly: readOnly,
     inputFormatters: currency ? const [VndInputFormatter()] : null,
     style: TextStyle(color: RoomPalette.of(context).text),
     decoration: InputDecoration(
@@ -1568,28 +2192,36 @@ Widget _dialogField(
         borderSide: BorderSide(color: RoomPalette.of(context).blue),
       ),
     ),
-    validator: (value) {
-      if (value == null || value.trim().isEmpty) {
-        return 'Vui lòng nhập $label.';
-      }
-      if (keyboardType == TextInputType.number) {
-        final number = currency
-            ? parseVndAmount(value)
-            : int.tryParse(value.trim());
-        if (number == null) return 'Vui lòng nhập số nguyên hợp lệ.';
-        if (minimumValue != null && number < minimumValue) {
-          return 'Giá trị không được nhỏ hơn $minimumValue.';
-        }
-      }
-      return null;
-    },
+    validator:
+        validator ??
+        (value) {
+          if (value == null || value.trim().isEmpty) {
+            return 'Vui lòng nhập $label.';
+          }
+          if (keyboardType == TextInputType.number) {
+            final number = currency
+                ? parseVndAmount(value)
+                : int.tryParse(value.trim());
+            if (number == null) return 'Vui lòng nhập số nguyên hợp lệ.';
+            if (minimumValue != null && number < minimumValue) {
+              return 'Giá trị không được nhỏ hơn $minimumValue.';
+            }
+          }
+          return null;
+        },
   );
 }
 
 class _DetailError extends StatelessWidget {
-  const _DetailError({required this.onBack});
+  const _DetailError({
+    required this.onBack,
+    required this.onRetry,
+    required this.message,
+  });
 
   final VoidCallback onBack;
+  final VoidCallback onRetry;
+  final String message;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -1600,11 +2232,9 @@ class _DetailError extends StatelessWidget {
         children: [
           Icon(Icons.error_outline_rounded, color: RoomPalette.of(context).red),
           const SizedBox(height: 10),
-          Text(
-            'Không tìm thấy thông tin phòng.',
-            style: TextStyle(color: RoomPalette.of(context).text),
-          ),
+          Text(message, style: TextStyle(color: RoomPalette.of(context).text)),
           const SizedBox(height: 12),
+          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
           FilledButton(onPressed: onBack, child: const Text('Quay lại')),
         ],
       ),

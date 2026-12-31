@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-manager-invoice-fix-a69a144f-7739-45eb-866f-2ac635b95aa4.rules"
+  }
+}

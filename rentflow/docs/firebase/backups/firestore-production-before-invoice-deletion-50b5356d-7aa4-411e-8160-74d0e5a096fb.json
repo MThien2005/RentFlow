@@ -1,0 +1,7 @@
+{
+  "project": "rentflow-2026",
+  "ruleset": "50b5356d-7aa4-411e-8160-74d0e5a096fb",
+  "sha256": "6aa0849fba481c636b7d912f52838d885dc44e7ec9096fa3b1bcc62f3a95e62a",
+  "backup": "firestore-production-before-invoice-deletion-50b5356d-7aa4-411e-8160-74d0e5a096fb.rules",
+  "purpose": "Pre-invoice-deletion Production Firestore Rules backup for rollback."
+}

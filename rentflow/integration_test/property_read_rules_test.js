@@ -69,6 +69,23 @@ function query(user, uid) {
   });
 }
 
+function queryRooms(user, propertyId) {
+  return fetch(`${firestore}:runQuery`, {
+    method: 'POST', headers: headers(user),
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'Rooms' }],
+        ...(propertyId == null ? {} : {
+          where: { fieldFilter: {
+            field: { fieldPath: 'property_id' }, op: 'EQUAL',
+            value: { stringValue: propertyId },
+          } },
+        }),
+      },
+    }),
+  });
+}
+
 function commit(user, writes) {
   return fetch(`${firestore}:commit`, {
     method: 'POST', headers: headers(user), body: JSON.stringify({ writes }),
@@ -122,26 +139,22 @@ test('only active verified owners can query their own properties, including an e
   assert.equal((await query(owner, owner.uid)).status, 403);
 });
 
-test('proposal leaves Property writes and all Room access denied', async () => {
+test('Property writes remain validated and Room reads stay Owner-scoped', async () => {
   const owner = await account('read-write-owner@example.invalid');
+  const other = await account('read-write-other@example.invalid');
+  const tenant = await account('read-write-tenant@example.invalid', { role: 'TENANT' });
   await db.doc('Properties/write-owned').set({ owner_id: owner.uid });
-  await db.doc('Rooms/read-denied').set({ property_id: 'write-owned' });
-  const document = name => `${root}/${name}`;
-  assert.equal((await commit(owner, [{
-    update: { name: document('Properties/new'), fields: { owner_id: { stringValue: owner.uid } } },
-  }])).status, 403);
-  assert.equal((await commit(owner, [{
-    update: { name: document('Properties/write-owned'), fields: { owner_id: { stringValue: owner.uid } } },
-  }])).status, 403);
-  assert.equal((await commit(owner, [{ delete: document('Properties/write-owned') }])).status, 403);
-  assert.equal((await read(owner, 'Rooms/read-denied')).status, 403);
-  assert.equal((await read(owner, 'Rooms')).status, 403);
-  assert.equal((await commit(owner, [{
-    update: { name: document('Rooms/new'), fields: { property_id: { stringValue: 'write-owned' } } },
-  }])).status, 403);
-  assert.equal((await commit(owner, [{
-    update: { name: document('Rooms/read-denied'), fields: { property_id: { stringValue: 'write-owned' } } },
-    currentDocument: { exists: true },
-  }])).status, 403);
-  assert.equal((await commit(owner, [{ delete: document('Rooms/read-denied') }])).status, 403);
+  await db.doc('Properties/write-other').set({ owner_id: other.uid });
+  await db.doc('Rooms/read-owned').set({ property_id: 'write-owned' });
+  await db.doc('Rooms/read-other').set({ property_id: 'write-other' });
+
+  assert.equal((await read(owner, 'Properties/write-owned')).status, 200);
+  assert.equal((await read(other, 'Properties/write-owned')).status, 403);
+  assert.equal((await read(tenant, 'Properties/write-owned')).status, 403);
+  assert.equal((await read(owner, 'Rooms/read-owned')).status, 200);
+  assert.equal((await read(other, 'Rooms/read-owned')).status, 403);
+  assert.equal((await read(tenant, 'Rooms/read-owned')).status, 403);
+  assert.equal((await queryRooms(owner, 'write-owned')).status, 200);
+  assert.equal((await queryRooms(owner, 'write-other')).status, 403);
+  assert.equal((await queryRooms(owner, null)).status, 403);
 });

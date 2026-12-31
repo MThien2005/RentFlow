@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/router/app_routes.dart';
-import '../../../../app/router/owner_route_arguments.dart';
 import '../../../dashboard_owner/presentation/widgets/owner_bottom_navigation.dart';
 import '../../../room/presentation/bloc/room_cubit.dart';
 import '../../../room/presentation/widgets/room_ui.dart';
@@ -24,17 +23,6 @@ class _RenterListPageState extends State<RenterListPage> {
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  Future<void> _add() async {
-    final saved = await Navigator.of(context).pushNamed(
-      AppRoutes.renterForm,
-      arguments: const RenterFormRouteArguments(),
-    );
-    if (saved == true && mounted) {
-      context.read<RoomCubit>().load();
-      context.read<RenterListCubit>().load();
-    }
   }
 
   Future<void> _open(RenterProfile renter) async {
@@ -113,14 +101,6 @@ class _RenterListPageState extends State<RenterListPage> {
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Thêm người thuê',
-        backgroundColor: palette.blue,
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(),
-        onPressed: _add,
-        child: const Icon(Icons.add_rounded, size: 30),
-      ),
       bottomNavigationBar: const OwnerBottomNavigation(selectedIndex: 4),
       body: BlocBuilder<RenterListCubit, RenterListState>(
         builder: (context, state) => switch (state) {
@@ -152,7 +132,7 @@ class _RenterListPageState extends State<RenterListPage> {
       child: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 96),
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 20),
         children: [
           Center(
             child: ConstrainedBox(
@@ -174,11 +154,17 @@ class _RenterListPageState extends State<RenterListPage> {
                   _StatusChips(state: state),
                   const SizedBox(height: 14),
                   if (visible.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 40),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40),
                       child: RenterMessage(
                         icon: Icons.person_search_outlined,
-                        title: 'Không tìm thấy người thuê phù hợp.',
+                        title:
+                            state.directory.renters.isEmpty &&
+                                state.query.isEmpty &&
+                                state.propertyId == null &&
+                                state.status == null
+                            ? 'Chưa có hồ sơ người thuê.'
+                            : 'Không tìm thấy người thuê phù hợp.',
                       ),
                     )
                   else
@@ -358,7 +344,7 @@ class _SearchRow extends StatelessWidget {
             onChanged: onChanged,
             style: TextStyle(color: palette.text),
             decoration: InputDecoration(
-              hintText: 'Tìm theo tên, số điện thoại...',
+              hintText: 'Tìm theo tên, số điện thoại, mã phòng...',
               hintStyle: TextStyle(color: palette.muted),
               prefixIcon: Icon(Icons.search_rounded, color: palette.muted),
               filled: true,
@@ -409,6 +395,7 @@ class _StatusChips extends StatelessWidget {
       (RenterStatus.renting, 'Đang thuê'),
       (RenterStatus.expiring, 'Sắp hết hạn'),
       (RenterStatus.left, 'Đã rời đi'),
+      (RenterStatus.archived, 'Đã lưu trữ'),
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,

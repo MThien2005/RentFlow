@@ -17,6 +17,7 @@ class AuthUser {
     required this.displayName,
     required this.role,
     this.access = AuthAccess.business,
+    this.authUid,
   });
 
   final String id;
@@ -24,4 +25,8 @@ class AuthUser {
   final String displayName;
   final UserRole role;
   final AuthAccess access;
+
+  /// Firebase Authentication UID, distinct from the business Users ID.
+  /// Mock/demo sessions may omit it and use [id] as their local key.
+  final String? authUid;
 }

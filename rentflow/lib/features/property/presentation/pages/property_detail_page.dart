@@ -4,6 +4,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/router/owner_route_arguments.dart';
+import '../../../contract/domain/entities/owner_contract.dart';
+import '../../../contract/domain/repositories/owner_contract_repository.dart';
+import '../../../contract/domain/usecases/owner_contract_usecases.dart';
+import '../../../contract/presentation/bloc/owner_contract_create_cubit.dart';
+import '../../../contract/presentation/bloc/owner_contract_list_cubit.dart';
+import '../../../contract/presentation/widgets/owner_contract_create_dialog.dart';
+import '../../../contract/presentation/widgets/owner_contract_widgets.dart';
 import '../../../room/domain/entities/room_records.dart';
 import '../../../dashboard_owner/presentation/widgets/owner_bottom_navigation.dart';
 import '../../../room/presentation/bloc/room_cubit.dart';
@@ -11,6 +18,7 @@ import '../../../room/presentation/bloc/room_state.dart';
 import '../../../room/presentation/widgets/room_editor_dialog.dart';
 import '../../../room/presentation/widgets/room_ui.dart';
 import '../../domain/entities/property_portfolio.dart';
+import '../../domain/repositories/property_repository.dart';
 import '../bloc/property_cubit.dart';
 import '../bloc/property_state.dart';
 import '../widgets/property_editor_dialog.dart';
@@ -28,6 +36,9 @@ class PropertyDetailPage extends StatefulWidget {
 class _PropertyDetailPageState extends State<PropertyDetailPage> {
   late Future<PropertyDetail?> _detailFuture;
   var _selectedTab = 0;
+  var _openingRoomForm = false;
+  var _openingContractForm = false;
+  var _contractRevision = 0;
 
   @override
   void initState() {
@@ -35,6 +46,7 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
     _detailFuture = context.read<PropertyCubit>().getPropertyDetail(
       widget.propertyId,
     );
+    context.read<RoomCubit>().load();
   }
 
   void _reload() {
@@ -87,67 +99,6 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
                         onRetry: _reload,
                       );
                     }
-                    if (!detail.businessDataAvailable) {
-                      final property = detail.summary.property;
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _PropertyIdentity(detail: detail),
-                            const SizedBox(height: 16),
-                            RoomPanel(
-                              child: Column(
-                                children: [
-                                  PropertyDetailLine(
-                                    icon: Icons.notes_outlined,
-                                    label: 'Mô tả',
-                                    value: property.note?.isNotEmpty == true
-                                        ? property.note!
-                                        : 'Chưa cập nhật',
-                                  ),
-                                  PropertyDetailLine(
-                                    icon: Icons.layers_outlined,
-                                    label: 'Số tầng',
-                                    value: property.floorCount == null
-                                        ? 'Chưa cập nhật'
-                                        : '${property.floorCount} tầng',
-                                  ),
-                                  PropertyDetailLine(
-                                    icon: Icons.calendar_month_outlined,
-                                    label: 'Ngày tạo',
-                                    value: property.createdAt == null
-                                        ? 'Chưa cập nhật'
-                                        : formatDate(property.createdAt!),
-                                  ),
-                                  const PropertyDetailLine(
-                                    icon: Icons.bed_outlined,
-                                    label: 'Tổng số phòng',
-                                    value: 'Chưa khả dụng',
-                                    isLast: true,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            BlocBuilder<PropertyCubit, PropertyState>(
-                              builder: (context, state) => FilledButton.icon(
-                                onPressed:
-                                    state is PropertyLoaded && state.submitting
-                                    ? null
-                                    : () => _editProperty(detail),
-                                icon: const Icon(Icons.edit_outlined),
-                                label: Text(
-                                  state is PropertyLoaded && state.submitting
-                                      ? 'Đang lưu...'
-                                      : 'Chỉnh sửa nhà trọ',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
                     return _PropertyDetailContent(
                       detail: detail,
                       selectedTab: _selectedTab,
@@ -161,6 +112,7 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
                       onOpenRoom: _openRoom,
                       onOpenContract: _openContract,
                       onOpenInvoice: _openInvoice,
+                      contractRevision: _contractRevision,
                     );
                   },
                 ),
@@ -174,24 +126,25 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
             FutureBuilder<PropertyDetail?>(
               future: _detailFuture,
               builder: (context, snapshot) {
-                if (snapshot.data?.businessDataAvailable != true) {
+                final detail = snapshot.data;
+                if (snapshot.connectionState != ConnectionState.done ||
+                    snapshot.hasError ||
+                    detail == null) {
                   return const SizedBox.shrink();
                 }
                 return SizedBox(
                   height: 76,
                   child: _PropertyQuickActions(
-                    onManageRooms: () async {
-                      final detail = await _detailFuture;
-                      if (detail != null) _manageRooms(detail);
-                    },
-                    onAddRoom: () async {
-                      final detail = await _detailFuture;
-                      if (detail != null) await _addRoom(detail);
-                    },
-                    onCreateContract: () async {
-                      final detail = await _detailFuture;
-                      if (detail != null) await _createContract(detail);
-                    },
+                    onManageRooms: () => _manageRooms(detail),
+                    onAddRoom: _openingRoomForm
+                        ? null
+                        : () => detail.businessDataAvailable
+                              ? _addRoom(detail)
+                              : _openAddRoom(detail),
+                    roomLoading: _openingRoomForm,
+                    onCreateContract: _openingContractForm
+                        ? null
+                        : () => _createContract(detail),
                   ),
                 );
               },
@@ -251,6 +204,8 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
   }
 
   Future<void> _editProperty(PropertyDetail detail) async {
+    final state = context.read<PropertyCubit>().state;
+    if (state is PropertyLoaded && state.submitting) return;
     final form = await showDialog<PropertyFormData>(
       context: context,
       builder: (_) => PropertyEditorDialog(property: detail.summary.property),
@@ -265,7 +220,9 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
           status: form.status,
         ),
       ),
-      'Đã cập nhật thông tin nhà trọ.',
+      form.hasUnstoredImage
+          ? 'Đã cập nhật thông tin nhà trọ. Ảnh chưa được lưu.'
+          : 'Đã cập nhật thông tin nhà trọ.',
     );
   }
 
@@ -275,10 +232,11 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: RoomPalette.of(context).surface,
-        title: const Text('Xóa nhà trọ?'),
+        title: const Text('Xóa hoặc lưu trữ nhà trọ?'),
         content: Text(
-          'Bạn có chắc muốn xóa ${property.name}? Nhà trọ chỉ xóa được '
-          'khi không còn phòng liên kết.',
+          'RentFlow sẽ xóa ${property.name} vĩnh viễn nếu chưa có dữ liệu phụ thuộc. '
+          'Nếu đã có phòng hoặc lịch sử, nhà trọ sẽ được lưu trữ và không dùng cho nghiệp vụ mới. '
+          'Hợp đồng đang hiệu lực, hóa đơn chưa thanh toán hoặc phân công Manager sẽ chặn thao tác.',
         ),
         actions: [
           TextButton(
@@ -290,16 +248,23 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
             style: FilledButton.styleFrom(
               backgroundColor: RoomPalette.of(context).red,
             ),
-            child: const Text('Xóa nhà trọ'),
+            child: const Text('Tiếp tục'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     try {
-      await context.read<PropertyCubit>().deleteProperty(property.id);
+      final action = await context.read<PropertyCubit>().deleteProperty(
+        property.id,
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
+      _showMessage(
+        action == PropertyRemovalAction.archived
+            ? 'Đã lưu trữ nhà trọ; lịch sử được giữ nguyên.'
+            : 'Đã xóa nhà trọ chưa phát sinh lịch sử.',
+      );
     } catch (error) {
       if (!mounted) return;
       _showMessage(error.toString().replaceFirst('Bad state: ', ''));
@@ -311,6 +276,33 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
       AppRoutes.rooms,
       arguments: RoomListRouteArguments(propertyId: detail.summary.property.id),
     );
+  }
+
+  Future<void> _openAddRoom(PropertyDetail detail) async {
+    if (_openingRoomForm) return;
+    setState(() => _openingRoomForm = true);
+    try {
+      final cubit = context.read<RoomCubit>();
+      await cubit.load();
+      if (!mounted) return;
+      final state = cubit.state;
+      if (state is RoomFailure) {
+        _showMessage(state.message);
+        return;
+      }
+      if (state is! RoomLoaded ||
+          !state.inventory.properties.any(
+            (property) => property.id == detail.summary.property.id,
+          )) {
+        _showMessage('Không thể tải nhà trọ. Vui lòng thử lại.');
+        return;
+      }
+      await Navigator.of(
+        context,
+      ).pushNamed(AppRoutes.roomAdd, arguments: detail.summary.property.id);
+    } finally {
+      if (mounted) setState(() => _openingRoomForm = false);
+    }
   }
 
   Future<void> _addRoom(PropertyDetail detail) async {
@@ -350,43 +342,113 @@ class _PropertyDetailPageState extends State<PropertyDetailPage> {
   }
 
   Future<void> _createContract(PropertyDetail detail) async {
-    final vacantRooms = detail.rooms
-        .where((room) => room.status == RoomStatus.vacant)
-        .toList();
-    if (vacantRooms.isEmpty) {
-      _showMessage('Nhà trọ này hiện không có phòng trống.');
-      return;
-    }
-    final roomId = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: RoomPalette.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => _VacantRoomPicker(
+    if (_openingContractForm) return;
+    setState(() => _openingContractForm = true);
+    final roomCubit = context.read<RoomCubit>();
+    final propertyCubit = context.read<PropertyCubit>();
+    final repository = context.read<OwnerContractRepository>();
+    try {
+      await roomCubit.load();
+      if (!mounted) return;
+      final state = roomCubit.state;
+      if (state is RoomFailure) {
+        _showMessage(state.message);
+        return;
+      }
+      if (state is! RoomLoaded ||
+          !state.inventory.properties.any(
+            (property) =>
+                property.id == detail.summary.property.id &&
+                property.ownerId == detail.summary.property.ownerId,
+          )) {
+        _showMessage('Không thể xác minh nhà trọ. Vui lòng thử lại.');
+        return;
+      }
+      final candidates = state.inventory.rooms.where(
+        (room) =>
+            room.propertyId == detail.summary.property.id &&
+            room.status == RoomStatus.vacant,
+      );
+      final vacantRooms = <RoomRecord>[];
+      for (final room in candidates) {
+        final current = await roomCubit.getRoomDetail(room.id);
+        if (!mounted) return;
+        if (current == null ||
+            current.property.id != detail.summary.property.id ||
+            current.property.ownerId != detail.summary.property.ownerId) {
+          throw StateError('Không thể xác minh phòng ${room.code}.');
+        }
+        if (current.canCreateTenancy) vacantRooms.add(current.room);
+      }
+      if (vacantRooms.isEmpty) {
+        _showMessage(
+          'Nhà trọ này hiện không có phòng đủ điều kiện tạo hợp đồng.',
+        );
+        return;
+      }
+      final roomId = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: RoomPalette.of(context).surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetContext) => _VacantRoomPicker(
+          rooms: vacantRooms,
+          onSelect: (room) => Navigator.pop(sheetContext, room.id),
+        ),
+      );
+      if (roomId == null || !mounted) return;
+      final inventory = RoomInventory(
+        properties: [detail.summary.property],
         rooms: vacantRooms,
-        onSelect: (room) => Navigator.pop(sheetContext, room.id),
-      ),
-    );
-    if (roomId == null || !mounted) return;
-    await Navigator.of(context).pushNamed(
-      AppRoutes.roomDetails,
-      arguments: RoomDetailRouteArguments(
-        roomId: roomId,
-        openCreateTenancy: true,
-      ),
-    );
-    if (!mounted) return;
-    await context.read<PropertyCubit>().load();
-    _reload();
+        tenants: const [],
+        contracts: const [],
+        invoices: const [],
+        utilityReadings: const [],
+        repairRequests: const [],
+        businessDataAvailable: false,
+      );
+      final id = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => BlocProvider(
+          create: (_) => OwnerContractCreateCubit(repository),
+          child: OwnerContractCreateDialog(
+            inventory: inventory,
+            initialRoom: vacantRooms.firstWhere((room) => room.id == roomId),
+          ),
+        ),
+      );
+      if (!mounted || id == null) return;
+      await roomCubit.load();
+      await propertyCubit.load();
+      if (!mounted) return;
+      setState(() => _contractRevision++);
+      _reload();
+      if (roomCubit.state is RoomFailure ||
+          propertyCubit.state is PropertyFailure) {
+        _showMessage(
+          'Đã tạo hợp đồng nhưng không thể tải lại dữ liệu. Vui lòng thử lại.',
+        );
+      } else {
+        _showMessage('Đã tạo hợp đồng.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage('Không thể chuẩn bị tạo hợp đồng: $error');
+    } finally {
+      if (mounted) setState(() => _openingContractForm = false);
+    }
   }
 
   void _openRoom(RoomRecord room) {
     Navigator.of(context).pushNamed(AppRoutes.roomDetails, arguments: room.id);
   }
 
-  void _openContract(PropertyContractEntry entry) {
-    _openRoomInTab(entry.room, 1);
+  Future<void> _openContract(OwnerContract contract) async {
+    await Navigator.of(
+      context,
+    ).pushNamed(AppRoutes.contractDetails, arguments: contract.contractId);
+    if (mounted) setState(() => _contractRevision++);
   }
 
   void _openInvoice(PropertyInvoiceEntry entry) {
@@ -440,6 +502,7 @@ class _PropertyDetailContent extends StatelessWidget {
     required this.onOpenRoom,
     required this.onOpenContract,
     required this.onOpenInvoice,
+    required this.contractRevision,
   });
 
   final PropertyDetail detail;
@@ -451,8 +514,9 @@ class _PropertyDetailContent extends StatelessWidget {
   final VoidCallback onAddRoom;
   final VoidCallback onCreateContract;
   final ValueChanged<RoomRecord> onOpenRoom;
-  final ValueChanged<PropertyContractEntry> onOpenContract;
+  final ValueChanged<OwnerContract> onOpenContract;
   final ValueChanged<PropertyInvoiceEntry> onOpenInvoice;
+  final int contractRevision;
 
   @override
   Widget build(BuildContext context) {
@@ -476,9 +540,13 @@ class _PropertyDetailContent extends StatelessWidget {
                 const SizedBox(height: 10),
                 switch (selectedTab) {
                   0 => _OverviewTab(detail: detail, onEdit: onEdit),
-                  1 => _RoomsTab(detail: detail, onOpenRoom: onOpenRoom),
+                  1 => _RoomsTab(
+                    propertyId: detail.summary.property.id,
+                    onOpenRoom: onOpenRoom,
+                  ),
                   2 => _ContractsTab(
-                    detail: detail,
+                    key: ValueKey(contractRevision),
+                    propertyId: detail.summary.property.id,
                     onOpenContract: onOpenContract,
                   ),
                   _ => _RevenueTab(
@@ -565,14 +633,17 @@ class _PropertyGalleryState extends State<_PropertyGallery> {
   Widget build(BuildContext context) {
     final photos = widget.property.photoAssets;
     if (photos.isEmpty) {
-      return SizedBox(
-        height: 166,
-        child: ColoredBox(
-          color: RoomPalette.of(context).surfaceRaised,
-          child: Icon(
-            Icons.apartment_rounded,
-            size: 44,
-            color: RoomPalette.of(context).muted,
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(17),
+        child: SizedBox(
+          height: 166,
+          child: ColoredBox(
+            color: RoomPalette.of(context).surfaceRaised,
+            child: Icon(
+              Icons.apartment_rounded,
+              size: 44,
+              color: RoomPalette.of(context).muted,
+            ),
           ),
         ),
       );
@@ -588,17 +659,11 @@ class _PropertyGalleryState extends State<_PropertyGallery> {
               controller: _controller,
               itemCount: photos.length,
               onPageChanged: (index) => setState(() => _index = index),
-              itemBuilder: (context, index) => Image.asset(
-                photos[index],
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => ColoredBox(
-                  color: RoomPalette.of(context).surfaceRaised,
-                  child: Icon(
-                    Icons.apartment_rounded,
-                    size: 44,
-                    color: RoomPalette.of(context).muted,
-                  ),
-                ),
+              itemBuilder: (context, index) => PropertyPhoto(
+                asset: photos[index],
+                width: double.infinity,
+                height: 166,
+                borderRadius: 0,
               ),
             ),
             Positioned(
@@ -682,7 +747,13 @@ class _PropertyGalleryState extends State<_PropertyGallery> {
               child: InteractiveViewer(
                 minScale: 1,
                 maxScale: 4,
-                child: Image.asset(asset, fit: BoxFit.contain),
+                child: PropertyPhoto(
+                  asset: asset,
+                  width: double.infinity,
+                  height: double.infinity,
+                  borderRadius: 0,
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
             Positioned(
@@ -860,150 +931,177 @@ class _OverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summary = detail.summary;
-    final property = summary.property;
+    final property = detail.summary.property;
     final growth = detail.revenueGrowthPercent;
-    return Column(
-      children: [
-        RoomPanel(
-          child: Column(
-            children: [
-              RoomSectionTitle(
-                'Thông tin cơ bản',
-                trailing: TextButton.icon(
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Chỉnh sửa'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: RoomPalette.of(context).cyan,
-                    minimumSize: const Size(44, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              PropertyDetailLine(
-                icon: Icons.apartment_outlined,
-                label: 'Tên nhà trọ',
-                value: property.name,
-              ),
-              PropertyDetailLine(
-                icon: Icons.layers_outlined,
-                label: 'Số tầng',
-                value: property.floorCount == null
-                    ? 'Chưa cập nhật'
-                    : '${property.floorCount} tầng',
-              ),
-              PropertyDetailLine(
-                icon: Icons.bed_outlined,
-                label: 'Tổng số phòng',
-                value: '${summary.totalRooms} phòng',
-              ),
-              PropertyDetailLine(
-                icon: Icons.calendar_month_outlined,
-                label: 'Ngày tạo',
-                value: property.createdAt == null
-                    ? 'Chưa cập nhật'
-                    : formatDate(property.createdAt!),
-                isLast: true,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        RoomPanel(
-          child: Column(
-            children: [
-              const RoomSectionTitle('Tình trạng cho thuê'),
-              const SizedBox(height: 12),
-              Row(
+    return BlocBuilder<RoomCubit, RoomState>(
+      builder: (context, state) {
+        final roomSummary =
+            state is RoomLoaded &&
+                state.inventory.properties.any((item) => item.id == property.id)
+            ? PropertyPortfolio(state.inventory).summaryFor(property)
+            : null;
+        final roomUnavailable = state is RoomLoading
+            ? 'Đang tải...'
+            : 'Không thể tải';
+        return Column(
+          children: [
+            RoomPanel(
+              child: Column(
                 children: [
-                  _OccupancyRing(
-                    rate: summary.occupancyRate,
-                    occupied: summary.occupiedRooms,
+                  RoomSectionTitle(
+                    'Thông tin cơ bản',
+                    trailing: TextButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Chỉnh sửa'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: RoomPalette.of(context).cyan,
+                        minimumSize: const Size(44, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(height: 4),
+                  PropertyDetailLine(
+                    icon: Icons.apartment_outlined,
+                    label: 'Tên nhà trọ',
+                    value: property.name,
+                  ),
+                  if (property.note?.isNotEmpty == true)
+                    PropertyDetailLine(
+                      icon: Icons.notes_outlined,
+                      label: 'Mô tả',
+                      value: property.note!,
+                    ),
+                  PropertyDetailLine(
+                    icon: Icons.layers_outlined,
+                    label: 'Số tầng',
+                    value: property.floorCount == null
+                        ? 'Chưa cập nhật'
+                        : '${property.floorCount} tầng',
+                  ),
+                  PropertyDetailLine(
+                    icon: Icons.bed_outlined,
+                    label: 'Tổng số phòng',
+                    value: roomSummary == null
+                        ? roomUnavailable
+                        : '${roomSummary.totalRooms} phòng',
+                  ),
+                  PropertyDetailLine(
+                    icon: Icons.calendar_month_outlined,
+                    label: 'Ngày tạo',
+                    value: property.createdAt == null
+                        ? 'Chưa cập nhật'
+                        : formatDate(property.createdAt!),
+                    isLast: true,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            RoomPanel(
+              child: Column(
+                children: [
+                  const RoomSectionTitle('Tình trạng cho thuê'),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _OccupancyRing(rate: roomSummary?.occupancyRate),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            _OccupancyLine(
+                              color: RoomPalette.of(context).cyan,
+                              label: 'Đang thuê',
+                              value: roomSummary != null
+                                  ? '${roomSummary.occupiedRooms} phòng'
+                                  : '—',
+                            ),
+                            _OccupancyLine(
+                              color: RoomPalette.of(context).blue,
+                              label: 'Phòng trống',
+                              value: roomSummary != null
+                                  ? '${roomSummary.vacantRooms} phòng'
+                                  : '—',
+                            ),
+                            _OccupancyLine(
+                              color: RoomPalette.of(context).secondary,
+                              label: 'Tổng cộng',
+                              value: roomSummary != null
+                                  ? '${roomSummary.totalRooms} phòng'
+                                  : '—',
+                              last: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            RoomPanel(
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.layers_rounded,
+                    color: RoomPalette.of(context).blue,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 9),
                   Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _OccupancyLine(
-                          color: RoomPalette.of(context).cyan,
-                          label: 'Đang thuê',
-                          value: '${summary.occupiedRooms} phòng',
+                        Text(
+                          'Doanh thu tháng này',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: RoomPalette.of(context).secondary,
+                              ),
                         ),
-                        _OccupancyLine(
-                          color: RoomPalette.of(context).blue,
-                          label: 'Phòng trống',
-                          value: '${summary.vacantRooms} phòng',
-                        ),
-                        _OccupancyLine(
-                          color: RoomPalette.of(context).secondary,
-                          label: 'Tổng cộng',
-                          value: '${summary.totalRooms} phòng',
-                          last: true,
+                        const SizedBox(height: 3),
+                        Text(
+                          detail.businessDataAvailable
+                              ? '${formatVnd(detail.currentMonthRevenueVnd)} đ'
+                              : 'Chưa kết nối',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: RoomPalette.of(context).text,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
                       ],
                     ),
                   ),
+                  if (!detail.businessDataAvailable)
+                    const SizedBox.shrink()
+                  else if (growth == null)
+                    Text(
+                      'Chưa đủ dữ liệu',
+                      style: TextStyle(
+                        color: RoomPalette.of(context).secondary,
+                        fontSize: 11,
+                      ),
+                    )
+                  else
+                    _GrowthBadge(value: growth),
                 ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        RoomPanel(
-          child: Row(
-            children: [
-              Icon(
-                Icons.layers_rounded,
-                color: RoomPalette.of(context).blue,
-                size: 20,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Doanh thu tháng này',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: RoomPalette.of(context).secondary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${formatVnd(detail.currentMonthRevenueVnd)} đ',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: RoomPalette.of(context).text,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (growth == null)
-                Text(
-                  'Chưa đủ dữ liệu',
-                  style: TextStyle(
-                    color: RoomPalette.of(context).secondary,
-                    fontSize: 11,
-                  ),
-                )
-              else
-                _GrowthBadge(value: growth),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
 class _OccupancyRing extends StatelessWidget {
-  const _OccupancyRing({required this.rate, required this.occupied});
+  const _OccupancyRing({required this.rate});
 
-  final double rate;
-  final int occupied;
+  final double? rate;
 
   @override
   Widget build(BuildContext context) {
@@ -1017,7 +1115,7 @@ class _OccupancyRing extends StatelessWidget {
             width: 80,
             height: 80,
             child: CircularProgressIndicator(
-              value: rate,
+              value: rate ?? 0,
               strokeWidth: 7,
               backgroundColor: RoomPalette.of(
                 context,
@@ -1030,14 +1128,14 @@ class _OccupancyRing extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '${(rate * 100).round()}%',
+                rate == null ? '—' : '${(rate! * 100).round()}%',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: RoomPalette.of(context).text,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                'Lấp đầy',
+                rate == null ? 'Chưa kết nối' : 'Lấp đầy',
                 style: TextStyle(
                   color: RoomPalette.of(context).secondary,
                   fontSize: 9,
@@ -1128,93 +1226,213 @@ class _GrowthBadge extends StatelessWidget {
 }
 
 class _RoomsTab extends StatelessWidget {
-  const _RoomsTab({required this.detail, required this.onOpenRoom});
+  const _RoomsTab({required this.propertyId, required this.onOpenRoom});
 
-  final PropertyDetail detail;
+  final String propertyId;
   final ValueChanged<RoomRecord> onOpenRoom;
 
   @override
   Widget build(BuildContext context) {
-    if (detail.rooms.isEmpty) {
-      return RoomPanel(
-        child: Text(
-          'Nhà trọ chưa có phòng.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: RoomPalette.of(context).secondary),
-        ),
-      );
-    }
-    return Column(
-      children: [
-        for (final room in detail.rooms)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Material(
-              color: RoomPalette.of(context).surface,
-              borderRadius: BorderRadius.circular(15),
-              child: InkWell(
-                onTap: () => onOpenRoom(room),
-                borderRadius: BorderRadius.circular(15),
-                child: RoomPanel(
-                  padding: const EdgeInsets.all(9),
-                  child: Row(
-                    children: [
-                      RoomPhoto(
-                        asset: room.photoAsset,
-                        width: 62,
-                        height: 62,
-                        borderRadius: 10,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              room.code,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(
-                                    color: RoomPalette.of(context).text,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+    return BlocBuilder<RoomCubit, RoomState>(
+      builder: (context, state) {
+        if (state is RoomLoading) {
+          return Center(
+            child: CircularProgressIndicator(
+              color: RoomPalette.of(context).blue,
+            ),
+          );
+        }
+        if (state is RoomFailure) {
+          return RoomPanel(
+            child: Column(
+              children: [
+                Text(
+                  state.message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: RoomPalette.of(context).secondary),
+                ),
+                TextButton(
+                  onPressed: () => context.read<RoomCubit>().load(),
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          );
+        }
+        final inventory = (state as RoomLoaded).inventory;
+        if (!inventory.properties.any(
+          (property) => property.id == propertyId,
+        )) {
+          return RoomPanel(
+            child: Column(
+              children: [
+                Text(
+                  'Không tìm thấy nhà trọ trong danh sách phòng.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: RoomPalette.of(context).secondary),
+                ),
+                TextButton(
+                  onPressed: () => context.read<RoomCubit>().load(),
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          );
+        }
+        final rooms = inventory.rooms
+            .where((room) => room.propertyId == propertyId)
+            .toList();
+        if (rooms.isEmpty) {
+          return RoomPanel(
+            child: Text(
+              'Nhà trọ chưa có phòng.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: RoomPalette.of(context).secondary),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            for (final room in rooms)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: RoomPalette.of(context).surface,
+                  borderRadius: BorderRadius.circular(15),
+                  child: InkWell(
+                    onTap: () => onOpenRoom(room),
+                    borderRadius: BorderRadius.circular(15),
+                    child: RoomPanel(
+                      padding: const EdgeInsets.all(9),
+                      child: Row(
+                        children: [
+                          RoomPhoto(
+                            asset: room.photoAsset,
+                            width: 62,
+                            height: 62,
+                            borderRadius: 10,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  room.code,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(
+                                        color: RoomPalette.of(context).text,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${room.floor == null ? 'Chưa cập nhật tầng' : 'Tầng ${room.floor}'} · ${room.areaSqm % 1 == 0 ? room.areaSqm.toStringAsFixed(0) : room.areaSqm.toString()} m²',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: RoomPalette.of(
+                                          context,
+                                        ).secondary,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  room.displayedRentVnd == null
+                                      ? room.displayedRentLabel
+                                      : '${room.displayedRentLabel}: ${formatVnd(room.displayedRentVnd!)} đ/tháng',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: RoomPalette.of(context).text,
+                                      ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${room.floor == null ? 'Chưa cập nhật tầng' : 'Tầng ${room.floor}'} · ${room.areaSqm.toStringAsFixed(0)} m²',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: RoomPalette.of(context).secondary,
-                                  ),
-                            ),
-                          ],
-                        ),
+                          ),
+                          RoomStatusBadge(status: room.status),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: RoomPalette.of(context).secondary,
+                          ),
+                        ],
                       ),
-                      RoomStatusBadge(status: room.status),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: RoomPalette.of(context).secondary,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
 
 class _ContractsTab extends StatelessWidget {
-  const _ContractsTab({required this.detail, required this.onOpenContract});
+  const _ContractsTab({
+    required this.propertyId,
+    required this.onOpenContract,
+    super.key,
+  });
 
-  final PropertyDetail detail;
-  final ValueChanged<PropertyContractEntry> onOpenContract;
+  final String propertyId;
+  final ValueChanged<OwnerContract> onOpenContract;
 
   @override
-  Widget build(BuildContext context) {
-    final entries = detail.contractEntries;
+  Widget build(BuildContext context) => BlocProvider(
+    create: (context) => OwnerContractListCubit(
+      GetOwnerContracts(context.read<OwnerContractRepository>()),
+    )..load(),
+    child: BlocBuilder<OwnerContractListCubit, OwnerContractListState>(
+      builder: (context, state) {
+        if (state is OwnerContractListLoading) {
+          return Center(
+            child: CircularProgressIndicator(
+              color: RoomPalette.of(context).blue,
+            ),
+          );
+        }
+        if (state is OwnerContractListFailure) {
+          return RoomPanel(
+            child: Column(
+              children: [
+                Text(state.message, textAlign: TextAlign.center),
+                TextButton(
+                  onPressed: () =>
+                      context.read<OwnerContractListCubit>().load(),
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          );
+        }
+        final directory = (state as OwnerContractListLoaded).directory;
+        if (!directory.properties.any(
+          (property) => property.id == propertyId,
+        )) {
+          return RoomPanel(
+            child: Column(
+              children: [
+                const Text('Không thể xác minh nhà trọ của hợp đồng.'),
+                TextButton(
+                  onPressed: () =>
+                      context.read<OwnerContractListCubit>().load(),
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          );
+        }
+        return _entries(
+          context,
+          directory.contracts
+              .where((item) => item.propertyId == propertyId)
+              .toList(),
+        );
+      },
+    ),
+  );
+
+  Widget _entries(BuildContext context, List<OwnerContract> entries) {
     if (entries.isEmpty) {
       return RoomPanel(
         child: Text(
@@ -1248,7 +1466,7 @@ class _ContractsTab extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              entry.contract.id,
+                              entry.contractId,
                               style: TextStyle(
                                 color: RoomPalette.of(context).text,
                                 fontWeight: FontWeight.w700,
@@ -1256,7 +1474,7 @@ class _ContractsTab extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${entry.room.code} · ${entry.tenant?.fullName ?? 'Chưa có người thuê'}',
+                              '${entry.roomCode} · ${entry.tenantName}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1265,10 +1483,24 @@ class _ContractsTab extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${formatDate(entry.contract.startDate)} – '
-                              '${formatDate(entry.contract.endDate)}',
+                              '${formatDate(entry.startDate)} – '
+                              '${formatDate(entry.endDate)}',
                               style: TextStyle(
                                 color: RoomPalette.of(context).muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                            Text(
+                              entry.contractEnded
+                                  ? 'Đã kết thúc'
+                                  : ownerContractStateLabel(
+                                      entry.stateAt(DateTime.now()),
+                                    ),
+                              style: TextStyle(
+                                color: ownerContractStateColor(
+                                  RoomPalette.of(context),
+                                  entry.stateAt(DateTime.now()),
+                                ),
                                 fontSize: 11,
                               ),
                             ),
@@ -1276,7 +1508,7 @@ class _ContractsTab extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${formatVnd(entry.contract.depositVnd)} đ cọc',
+                        '${formatVnd(entry.monthlyRent)} đ/tháng',
                         style: TextStyle(
                           color: RoomPalette.of(context).secondary,
                           fontSize: 11,
@@ -1301,6 +1533,11 @@ class _RevenueTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!detail.businessDataAvailable) {
+      return const _UnavailableData(
+        message: 'Dữ liệu doanh thu chưa được kết nối.',
+      );
+    }
     final entries = detail.currentMonthInvoiceEntries;
     if (entries.isEmpty) {
       return RoomPanel(
@@ -1396,16 +1633,33 @@ class _RevenueTab extends StatelessWidget {
   }
 }
 
+class _UnavailableData extends StatelessWidget {
+  const _UnavailableData({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => RoomPanel(
+    child: Text(
+      message,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: RoomPalette.of(context).secondary),
+    ),
+  );
+}
+
 class _PropertyQuickActions extends StatelessWidget {
   const _PropertyQuickActions({
     required this.onManageRooms,
     required this.onAddRoom,
     required this.onCreateContract,
+    required this.roomLoading,
   });
 
   final VoidCallback onManageRooms;
-  final VoidCallback onAddRoom;
-  final VoidCallback onCreateContract;
+  final VoidCallback? onAddRoom;
+  final VoidCallback? onCreateContract;
+  final bool roomLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -1430,7 +1684,7 @@ class _PropertyQuickActions extends StatelessWidget {
           Expanded(
             flex: 10,
             child: _QuickAction(
-              label: 'Thêm phòng',
+              label: roomLoading ? 'Đang tải...' : 'Thêm phòng',
               icon: Icons.add_rounded,
               onPressed: onAddRoom,
             ),
@@ -1438,10 +1692,15 @@ class _PropertyQuickActions extends StatelessWidget {
           const SizedBox(width: 7),
           Expanded(
             flex: 10,
-            child: _QuickAction(
-              label: 'Tạo hợp đồng',
-              icon: Icons.description_outlined,
-              onPressed: onCreateContract,
+            child: Tooltip(
+              message: onCreateContract == null
+                  ? 'Đang chuẩn bị tạo hợp đồng.'
+                  : 'Tạo hợp đồng',
+              child: _QuickAction(
+                label: 'Tạo hợp đồng',
+                icon: Icons.description_outlined,
+                onPressed: onCreateContract,
+              ),
             ),
           ),
         ],
@@ -1460,13 +1719,13 @@ class _QuickAction extends StatelessWidget {
 
   final String label;
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final bool primary;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: primary
+      color: primary && onPressed != null
           ? RoomPalette.of(context).blue
           : RoomPalette.of(context).surface,
       borderRadius: BorderRadius.circular(13),
@@ -1478,7 +1737,7 @@ class _QuickAction extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
             border: Border.all(
-              color: primary
+              color: primary && onPressed != null
                   ? RoomPalette.of(context).blue
                   : RoomPalette.of(context).border,
             ),
@@ -1487,7 +1746,13 @@ class _QuickAction extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: RoomPalette.of(context).text, size: 19),
+              Icon(
+                icon,
+                color: onPressed == null
+                    ? RoomPalette.of(context).muted
+                    : RoomPalette.of(context).text,
+                size: 19,
+              ),
               const SizedBox(height: 3),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -1495,7 +1760,9 @@ class _QuickAction extends StatelessWidget {
                   label,
                   maxLines: 1,
                   style: TextStyle(
-                    color: RoomPalette.of(context).text,
+                    color: onPressed == null
+                        ? RoomPalette.of(context).muted
+                        : RoomPalette.of(context).text,
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
                   ),
@@ -1535,7 +1802,7 @@ class _VacantRoomPicker extends StatelessWidget {
                 ),
                 title: Text(room.code),
                 subtitle: Text(
-                  '${room.floor == null ? 'Chưa cập nhật tầng' : 'Tầng ${room.floor}'} · ${formatVnd(room.rentVnd)} đ/tháng',
+                  '${room.floor == null ? 'Chưa cập nhật tầng' : 'Tầng ${room.floor}'} · Giá niêm yết ${formatVnd(room.rentVnd)} đ/tháng',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => onSelect(room),

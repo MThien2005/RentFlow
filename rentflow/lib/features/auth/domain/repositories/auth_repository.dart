@@ -32,6 +32,9 @@ abstract class AuthRepository {
 
   Future<void> sendPasswordReset(String email) =>
       throw const AuthFailure('Chức năng khôi phục mật khẩu chưa khả dụng.');
+
+  Future<void> changePassword(String currentPassword, String newPassword) =>
+      throw const AuthFailure('Chức năng đổi mật khẩu chưa khả dụng.');
 }
 
 enum AuthFailureReason { generic, verificationRequired, profileMissing, denied }

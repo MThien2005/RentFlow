@@ -88,13 +88,6 @@ async function register(user, role) {
       firebase_uid: str(user.uid),
     }, ['created_at']),
   ];
-  if (role === 'TENANT') {
-    writes.push(create(`Tenants/${user.uid}`, {
-      tenant_id: str(user.uid), user_id: str(user.uid), full_name: str('Test User'),
-      email: str(user.email), phone_number: str(phone), identity_info: { mapValue: {} },
-      link_status: str('PENDING'), linked_at: { nullValue: null }, linked_by: { nullValue: null },
-    }, ['created_at', 'updated_at']));
-  }
   assert.equal((await commit(user, writes)).status, 200, `${role} registration`);
 }
 
@@ -188,6 +181,7 @@ test('newly registered owner can query empty, create, read and update only their
     ['excessive-floor', { floor_count: { integerValue: '201' } }],
     ['invalid-floor-type', { floor_count: str('2') }],
     ['unexpected-field', { extra: str('value') }],
+    ['image-url-null', { image_url: { nullValue: null } }],
     ['contact', { contact_info: { mapValue: { fields: { value: str('x') } } } }],
     ['note', { note: str('unexpected') }],
   ];
@@ -209,6 +203,7 @@ test('newly registered owner can query empty, create, read and update only their
   }])).status, 403);
   assert.equal((await commit(owner, [updateProperty('Properties/flow-home', { property_name: str(' ') })])).status, 403);
   assert.equal((await commit(owner, [updateProperty('Properties/flow-home', { extra: str('value') })])).status, 403);
+  assert.equal((await commit(owner, [updateProperty('Properties/flow-home', { image_url: str('https://example.invalid/a.jpg') })])).status, 403);
   assert.equal((await commit(owner, [updateProperty('Properties/flow-home', { created_at: { timestampValue: '2020-01-01T00:00:00Z' } })])).status, 403);
   assert.equal((await commit(owner, [{
     update: { name: document('Properties/flow-home'), fields: {} },
@@ -220,8 +215,18 @@ test('newly registered owner can query empty, create, read and update only their
   assert.equal((await commit(owner, [updateProperty('Properties/flow-home', { property_name: str('Disabled') })])).status, 403);
   await db.doc(`Users/${owner.uid}`).update({ account_status: 'ACTIVE' });
 
+  await db.doc('Properties/existing-image').set({
+    owner_id: owner.uid, property_name: 'House', address: 'Address',
+    property_status: 'ACTIVE', image_url: 'https://example.invalid/old.jpg',
+  });
+  assert.equal((await commit(owner, [updateProperty('Properties/existing-image', { property_name: str('Edited') })])).status, 200);
+  const existingImage = await read(owner, 'Properties/existing-image');
+  assert.equal((await existingImage.json()).fields.image_url.stringValue, 'https://example.invalid/old.jpg');
+  assert.equal((await commit(owner, [updateProperty('Properties/existing-image', { image_url: { nullValue: null } })])).status, 403);
+
   await db.doc('Rooms/flow-room').set({ property_id: 'flow-home' });
-  assert.equal((await read(owner, 'Rooms/flow-room')).status, 403);
+  assert.equal((await read(owner, 'Rooms/flow-room')).status, 200,
+    'an Owner can read a Room belonging to the Owner\'s Property');
   assert.equal((await read(owner, 'Rooms')).status, 403);
   assert.equal((await commit(owner, [createProperty('Rooms/flow-room-new', property(owner.uid))])).status, 403);
   assert.equal((await commit(owner, [updateProperty('Rooms/flow-room', { property_id: str('flow-home') })])).status, 403);

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../../room/domain/entities/room_records.dart';
 import '../../../room/presentation/widgets/room_ui.dart';
+import 'property_image_picker.dart';
+import 'property_ui.dart';
 
 class PropertyFormData {
   const PropertyFormData({
@@ -10,18 +12,27 @@ class PropertyFormData {
     required this.address,
     required this.floorCount,
     required this.status,
+    required this.hasUnstoredImage,
   });
 
   final String name;
   final String address;
   final int floorCount;
   final PropertyStatus status;
+  final bool hasUnstoredImage;
 }
 
 class PropertyEditorDialog extends StatefulWidget {
-  const PropertyEditorDialog({this.property, super.key});
+  const PropertyEditorDialog({
+    this.property,
+    this.pickImage = pickPropertyImage,
+    this.readImage = readPropertyImage,
+    super.key,
+  });
 
   final PropertyRecord? property;
+  final PickPropertyImage pickImage;
+  final ReadPropertyImage readImage;
 
   @override
   State<PropertyEditorDialog> createState() => _PropertyEditorDialogState();
@@ -33,6 +44,9 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
   late final TextEditingController _addressController;
   late final TextEditingController _floorController;
   late PropertyStatus _status;
+  Uint8List? _selectedImage;
+  bool _pickingImage = false;
+  String? _imageError;
 
   @override
   void initState() {
@@ -87,6 +101,8 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      _imageField(palette),
+                      const SizedBox(height: 14),
                       _field(
                         _nameController,
                         'Tên nhà trọ',
@@ -153,7 +169,7 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
                   Expanded(
                     flex: 2,
                     child: FilledButton.icon(
-                      onPressed: _submit,
+                      onPressed: _pickingImage ? null : _submit,
                       style: FilledButton.styleFrom(
                         backgroundColor: palette.blue,
                         foregroundColor: Colors.white,
@@ -177,6 +193,135 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
         ),
       ),
     );
+  }
+
+  Widget _imageField(RoomPalette palette) {
+    final existing = widget.property?.photoAssets.firstOrNull;
+    final hasPreview = _selectedImage != null || existing != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Ảnh nhà trọ',
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: palette.text,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: palette.surfaceRaised,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: palette.border),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 88,
+                  height: 88,
+                  child: _selectedImage != null
+                      ? Image.memory(_selectedImage!, fit: BoxFit.cover)
+                      : existing != null
+                      ? PropertyPhoto(
+                          asset: existing,
+                          width: 88,
+                          height: 88,
+                          borderRadius: 0,
+                        )
+                      : ColoredBox(
+                          color: palette.surface,
+                          child: Icon(
+                            Icons.image_outlined,
+                            color: palette.muted,
+                            size: 32,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _pickingImage ? null : _pickImage,
+                      icon: _pickingImage
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.photo_library_outlined, size: 19),
+                      label: Text(
+                        _pickingImage
+                            ? 'Đang xử lý...'
+                            : hasPreview
+                            ? 'Thay ảnh'
+                            : 'Chọn ảnh nhà trọ',
+                      ),
+                    ),
+                    if (_selectedImage != null)
+                      TextButton.icon(
+                        onPressed: _pickingImage
+                            ? null
+                            : () => setState(() {
+                                _selectedImage = null;
+                                _imageError = null;
+                              }),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        label: const Text('Xóa ảnh đã chọn'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _imageError ??
+              (_selectedImage != null
+                  ? existing != null
+                        ? 'Ảnh mới chỉ xem trước; ảnh đã lưu không thay đổi.'
+                        : 'Ảnh chỉ được xem trước, chưa được lưu và sẽ mất khi đóng form.'
+                  : existing != null
+                  ? 'Chưa thể thay hoặc xóa ảnh đã lưu.'
+                  : 'Chưa hỗ trợ lưu ảnh. Bạn vẫn có thể chọn để xem trước.'),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: _imageError == null ? palette.secondary : palette.red,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickImage() async {
+    setState(() {
+      _pickingImage = true;
+      _imageError = null;
+    });
+    try {
+      final file = await widget.pickImage();
+      if (file == null) return;
+      final bytes = await widget.readImage(file);
+      if (mounted) setState(() => _selectedImage = bytes);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(
+          () => _imageError =
+              'Không thể mở thư viện ảnh (${error.code}). Hãy kiểm tra quyền truy cập.',
+        );
+      }
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _imageError = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _imageError = 'Không thể xử lý ảnh: $error');
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
   }
 
   Widget _dialogHeader({
@@ -437,6 +582,7 @@ class _PropertyEditorDialogState extends State<PropertyEditorDialog> {
         address: _addressController.text.trim(),
         floorCount: int.parse(_floorController.text),
         status: _status,
+        hasUnstoredImage: _selectedImage != null,
       ),
     );
   }

@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-owner-invoice-service-selection-3ee6d362.rules"
+  }
+}

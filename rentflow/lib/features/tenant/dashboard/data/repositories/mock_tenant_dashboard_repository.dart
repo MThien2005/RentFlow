@@ -30,12 +30,12 @@ class MockTenantDashboardRepository implements TenantDashboardRepository {
   );
 
   @override
-  Future<TenantDashboard> getDashboard(String tenantId) async {
+  Future<TenantDashboard?> getDashboard(String tenantId) async {
     if (tenantId != _contract.tenantId ||
         _contract.roomId != _room.id ||
         _room.propertyId != _property.id ||
         _invoice.contractId != _contract.id) {
-      throw StateError('Không tìm thấy dữ liệu người thuê.');
+      return null;
     }
     return TenantDashboard(
       property: _property,
@@ -43,6 +43,17 @@ class MockTenantDashboardRepository implements TenantDashboardRepository {
       contract: _contract,
       invoice: _invoice,
       unreadNotifications: 1,
+      isDemoData: true,
     );
   }
+
+  @override
+  Future<List<TenantDashboard>> getDashboards(String userDocumentId) async {
+    final dashboard = await getDashboard(userDocumentId);
+    return dashboard == null ? const [] : [dashboard];
+  }
+
+  @override
+  Future<bool> hasLinkedProfile(String userDocumentId) async =>
+      userDocumentId == 'demo-tenant';
 }

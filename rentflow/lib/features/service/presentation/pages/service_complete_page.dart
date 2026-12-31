@@ -64,7 +64,7 @@ class ServiceCompletePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Thông tin đã được lưu vào dữ liệu demo trên thiết bị.',
+                    'Thông tin dịch vụ đã được lưu thành công.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -117,10 +117,11 @@ class ServiceCompletePage extends StatelessWidget {
                   ],
                   const SizedBox(height: 26),
                   FilledButton.icon(
-                    onPressed: () => Navigator.of(context).pushReplacementNamed(
-                      AppRoutes.serviceDetails,
-                      arguments: serviceId,
-                    ),
+                    onPressed: () =>
+                        Navigator.of(context).pushReplacementNamed<void, void>(
+                          AppRoutes.serviceDetails,
+                          arguments: serviceId,
+                        ),
                     icon: const Icon(Icons.arrow_forward_rounded),
                     label: const Text('Xem chi tiết dịch vụ'),
                     style: FilledButton.styleFrom(

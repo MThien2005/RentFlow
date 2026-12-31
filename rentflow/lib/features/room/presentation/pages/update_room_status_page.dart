@@ -118,7 +118,7 @@ class _StatusFormState extends State<_StatusForm> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '${detail.property.name} · ${detail.room.areaSqm.toStringAsFixed(0)} m²',
+                                  '${detail.property.name} · ${detail.room.areaSqm} m²',
                                   style: TextStyle(
                                     color: RoomPalette.of(context).secondary,
                                     fontSize: 12,
@@ -162,8 +162,9 @@ class _StatusFormState extends State<_StatusForm> {
                             icon: Icons.people_alt_rounded,
                             color: RoomPalette.of(context).green,
                             selected: _selectedStatus == RoomStatus.occupied,
-                            onTap: () =>
-                                setState(() => _selectedStatus = RoomStatus.occupied),
+                            onTap: () => setState(
+                              () => _selectedStatus = RoomStatus.occupied,
+                            ),
                           ),
                           const SizedBox(height: 9),
                           _StatusOption(
@@ -173,8 +174,9 @@ class _StatusFormState extends State<_StatusForm> {
                             icon: Icons.bed_outlined,
                             color: RoomPalette.of(context).cyan,
                             selected: _selectedStatus == RoomStatus.vacant,
-                            onTap: () =>
-                                setState(() => _selectedStatus = RoomStatus.vacant),
+                            onTap: () => setState(
+                              () => _selectedStatus = RoomStatus.vacant,
+                            ),
                           ),
                           const SizedBox(height: 9),
                           _StatusOption(
@@ -184,8 +186,9 @@ class _StatusFormState extends State<_StatusForm> {
                             icon: Icons.build_rounded,
                             color: RoomPalette.of(context).amber,
                             selected: _selectedStatus == RoomStatus.maintenance,
-                            onTap: () =>
-                                setState(() => _selectedStatus = RoomStatus.maintenance),
+                            onTap: () => setState(
+                              () => _selectedStatus = RoomStatus.maintenance,
+                            ),
                           ),
                         ],
                       ),
@@ -234,8 +237,9 @@ class _StatusFormState extends State<_StatusForm> {
   Future<void> _submit() async {
     setState(() => _saving = true);
     try {
-      await context.read<RoomCubit>().updateRoom(
-        widget.detail.room.copyWith(status: _selectedStatus),
+      await context.read<RoomCubit>().updateRoomStatus(
+        widget.detail.room,
+        _selectedStatus,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);

@@ -24,7 +24,7 @@ class AddServicePage extends StatelessWidget {
     return ServiceEntryForm(
       title: 'Tạo dịch vụ',
       buttonLabel: 'Tiếp tục',
-      onBack: () => Navigator.of(context).maybePop(),
+      onBack: () => Navigator.of(context).maybePop<ServiceItem>(),
       onSubmit: (draft) async {
         final arguments = returnServiceToCaller
             ? ServiceScopePageArguments(
@@ -38,7 +38,7 @@ class AddServicePage extends StatelessWidget {
           context,
         ).pushNamed<ServiceItem>(scopeRoute, arguments: arguments);
         if (returnServiceToCaller && service != null && context.mounted) {
-          Navigator.of(context).pop(service);
+          Navigator.of(context).pop<ServiceItem>(service);
         }
       },
     );

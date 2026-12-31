@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "firestore.renter-maintenance.proposed.rules"
+  }
+}

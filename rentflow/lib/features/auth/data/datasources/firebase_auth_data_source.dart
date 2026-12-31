@@ -47,5 +47,24 @@ class FirebaseAuthDataSource {
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email);
 
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null || email.isEmpty) {
+      throw FirebaseAuthException(code: 'no-current-user');
+    }
+    final uid = user.uid;
+    final credential = EmailAuthProvider.credential(
+      email: email,
+      password: currentPassword,
+    );
+    await user.reauthenticateWithCredential(credential);
+    final freshUser = _auth.currentUser;
+    if (freshUser == null || freshUser.uid != uid) {
+      throw FirebaseAuthException(code: 'user-token-expired');
+    }
+    await freshUser.updatePassword(newPassword);
+  }
+
   Future<void> signOut() => _auth.signOut();
 }

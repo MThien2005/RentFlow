@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "RentFlow (Emulator, Contract Termination Demo)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "flutterMode": "debug",
+      "toolArgs": [
+        "--dart-define=FIREBASE_EMULATORS=true",
+        "--dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1",
+        "--dart-define=FIREBASE_AUTH_EMULATOR_PORT=9199",
+        "--dart-define=FIRESTORE_EMULATOR_PORT=8099",
+        "--dart-define=CONTRACT_ROOM_LOCKS=true",
+        "--dart-define=CONTRACT_BILLING_SUMMARIES=true"
+      ]
+    },
+    {
+      "name": "RentFlow (Production, Contract Locks)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "flutterMode": "debug",
+      "toolArgs": [
+        "--dart-define=CONTRACT_ROOM_LOCKS=true"
+      ]
+    }
+  ]
+}

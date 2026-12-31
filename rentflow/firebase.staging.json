@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "rules": "firestore.hybrid.contract-termination.proposed.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  }
+}

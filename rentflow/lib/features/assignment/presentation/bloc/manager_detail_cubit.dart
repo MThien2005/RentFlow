@@ -38,12 +38,14 @@ class ManagerDetailCubit extends Cubit<ManagerDetailState> {
     required GetManagers getManagers,
     required SetManagerStatus setStatus,
     required ChangeManagerProperty changeProperty,
+    required ChangeManagerProperties changeProperties,
     required AuthUser actor,
     required this.managerId,
   }) : _getManager = getManager,
        _getManagers = getManagers,
        _setStatus = setStatus,
        _changeProperty = changeProperty,
+       _changeProperties = changeProperties,
        _actor = actor,
        super(const ManagerDetailLoading());
 
@@ -51,6 +53,7 @@ class ManagerDetailCubit extends Cubit<ManagerDetailState> {
   final GetManagers _getManagers;
   final SetManagerStatus _setStatus;
   final ChangeManagerProperty _changeProperty;
+  final ChangeManagerProperties _changeProperties;
   final AuthUser _actor;
   final String managerId;
 
@@ -106,8 +109,18 @@ class ManagerDetailCubit extends Cubit<ManagerDetailState> {
     'Đã kích hoạt lại quản lý viên.',
   );
 
+  Future<void> revoke() => _run(
+    () => _setStatus(_actor, managerId, ManagerStatus.revoked),
+    'Đã thu hồi quyền truy cập.',
+  );
+
   Future<void> changeProperty(String propertyId) => _run(
     () => _changeProperty(_actor, managerId, propertyId),
     'Đã đổi nhà trọ được phân công.',
+  );
+
+  Future<void> setProperties(Set<String> propertyIds) => _run(
+    () => _changeProperties(_actor, managerId, propertyIds),
+    'Đã cập nhật nhà trọ được phân công.',
   );
 }

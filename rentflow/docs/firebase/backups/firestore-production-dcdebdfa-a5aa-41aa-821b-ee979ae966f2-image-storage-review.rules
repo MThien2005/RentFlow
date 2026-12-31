@@ -1,0 +1,1723 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string;
+    }
+    function currentUserDocumentId() {
+      return get(/databases/$(database)/documents/AuthUidMappings/$(request.auth.uid)).data.user_document_id;
+    }
+    function tenantAccount() {
+      let mapping = get(/databases/$(database)/documents/AuthUidMappings/$(request.auth.uid)).data;
+      let user = get(/databases/$(database)/documents/Users/$(mapping.user_document_id)).data;
+      return verified() && mapping.user_id == user.user_id &&
+        user.firebase_uid == request.auth.uid && user.email == request.auth.token.email &&
+        user.role == 'TENANT' && user.account_status == 'ACTIVE';
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/Users/$(uid);
+    }
+    function mappingPath(uid) {
+      return /databases/$(database)/documents/AuthUidMappings/$(uid);
+    }
+    function emailPath(email) {
+      return /databases/$(database)/documents/AuthEmailReservations/$(email);
+    }
+
+    function validRegistration(uid) {
+      let email = request.auth.token.email.lower();
+      let user = getAfter(userPath(uid)).data;
+      let mapping = getAfter(mappingPath(uid)).data;
+      let reservation = getAfter(emailPath(email)).data;
+      return verified() && request.auth.uid == uid &&
+        email.matches('^[^/]+$') &&
+        !exists(/databases/$(database)/documents/AuthLegacyUidBlocks/$(uid)) &&
+        !exists(userPath(uid)) && !exists(mappingPath(uid)) &&
+        !exists(emailPath(email)) &&
+        user.keys().hasOnly(['user_id', 'firebase_uid', 'full_name', 'email',
+          'phone_number', 'role', 'account_status', 'created_at', 'updated_at']) &&
+        user.keys().hasAll(['user_id', 'firebase_uid', 'full_name', 'email',
+          'phone_number', 'role', 'account_status', 'created_at', 'updated_at']) &&
+        user.user_id == uid && user.firebase_uid == uid &&
+        user.email == request.auth.token.email &&
+        user.full_name is string && user.full_name.matches('.*\\S.*') &&
+        user.full_name.size() <= 120 && user.phone_number is string &&
+        user.account_status == 'ACTIVE' &&
+        user.created_at == request.time && user.updated_at == request.time &&
+        mapping.keys().hasOnly(['user_document_id', 'user_id', 'created_at']) &&
+        mapping.keys().hasAll(['user_document_id', 'user_id', 'created_at']) &&
+        mapping.user_document_id == uid && mapping.user_id == uid &&
+        mapping.created_at == request.time &&
+        reservation.keys().hasOnly(['firebase_uid', 'created_at']) &&
+        reservation.keys().hasAll(['firebase_uid', 'created_at']) &&
+        reservation.firebase_uid == uid && reservation.created_at == request.time &&
+        ((user.role == 'TENANT' && user.phone_number.matches('^\\+?[0-9 ()-]{7,30}$') &&
+          user.phone_number.replace('[^0-9]', '').size() >= 7 && user.phone_number.replace('[^0-9]', '').size() <= 15) ||
+         (user.role == 'OWNER' && user.phone_number == '' &&
+          exists(/databases/$(database)/documents/AuthRegistrationSettings/owner) &&
+          get(/databases/$(database)/documents/AuthRegistrationSettings/owner).data.enabled == true));
+    }
+
+    match /AuthUidMappings/{uid} {
+      allow get: if verified() && request.auth.uid == uid;
+      allow create: if validRegistration(uid);
+    }
+    match /Users/{userId} {
+      allow get: if verified() &&
+        get(mappingPath(request.auth.uid)).data.user_document_id == userId &&
+        resource.data.firebase_uid == request.auth.uid;
+      allow create: if validRegistration(userId);
+      allow update: if verified() && tenantAccount() &&
+        get(mappingPath(request.auth.uid)).data.user_document_id == userId &&
+        resource.data.firebase_uid == request.auth.uid &&
+        resource.data.role == 'TENANT' && resource.data.account_status == 'ACTIVE' &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['full_name', 'phone_number', 'updated_at']) &&
+        request.resource.data.full_name is string &&
+        request.resource.data.full_name.matches('.*\\S.*') &&
+        request.resource.data.full_name.size() <= 120 &&
+        request.resource.data.phone_number is string &&
+        request.resource.data.phone_number.matches('^0[0-9]{9}$') &&
+        request.resource.data.updated_at == request.time;
+    }
+    match /Tenants/{tenantId} {
+      function validLinkApproval() {
+        let invitationId = request.resource.data.link_invitation_id;
+        let invitationPath = /databases/$(database)/documents/TenantLinkInvitations/$(invitationId);
+        let approvedUid = getAfter(invitationPath).data.approved_uid;
+        let requestPath = /databases/$(database)/documents/TenantLinkInvitations/$(invitationId)/requests/$(approvedUid);
+        return request.resource.data.user_id == get(requestPath).data.user_document_id &&
+          get(requestPath).data.firebase_uid == approvedUid &&
+          get(requestPath).data.status == 'PENDING' &&
+          getAfter(invitationPath).data.status == 'USED' &&
+          getAfter(invitationPath).data.approved_uid == approvedUid &&
+          getAfter(requestPath).data.status == 'APPROVED';
+      }
+      allow get: if (verified() && request.auth.uid == tenantId && resource.data.user_id == tenantId) ||
+        (verified() && contractActiveOwner() && resource.data.owner_id == request.auth.uid) ||
+        (verified() && tenantAccount() && resource.data.user_id == currentUserDocumentId() && resource.data.link_status == 'LINKED');
+      allow list: if verified() && contractActiveOwner() && resource.data.owner_id == request.auth.uid ||
+        (verified() && tenantAccount() && resource.data.user_id == currentUserDocumentId() && resource.data.link_status == 'LINKED');
+      allow create: if false;
+      allow update: if verified() && contractActiveOwner() && resource.data.owner_id == request.auth.uid &&
+        resource.data.user_id == null && request.resource.data.user_id is string &&
+        request.resource.data.link_status == 'LINKED' && request.resource.data.linked_by == request.auth.uid &&
+        request.resource.data.linked_at == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['user_id','link_status','linked_by','linked_at','updated_at','link_invitation_id']) &&
+        request.resource.data.link_invitation_id is string &&
+        get(/databases/$(database)/documents/TenantLinkInvitations/$(request.resource.data.link_invitation_id)).data.owner_id == request.auth.uid &&
+        get(/databases/$(database)/documents/TenantLinkInvitations/$(request.resource.data.link_invitation_id)).data.tenant_id == tenantId &&
+        get(/databases/$(database)/documents/TenantLinkInvitations/$(request.resource.data.link_invitation_id)).data.status == 'CLAIMED' &&
+        validLinkApproval();
+    }
+    match /AuthEmailReservations/{email} {
+      allow create: if verified() && email == request.auth.token.email.lower() &&
+        validRegistration(request.auth.uid);
+    }
+    match /Properties/{propertyId} {
+      function activeOwner() {
+        let mapping = get(mappingPath(request.auth.uid)).data;
+        let user = get(/databases/$(database)/documents/Users/$(mapping.user_document_id)).data;
+        return mapping.user_id == user.user_id &&
+          user.firebase_uid == request.auth.uid &&
+          user.email == request.auth.token.email &&
+          user.role == 'OWNER' && user.account_status == 'ACTIVE';
+      }
+
+      function validProperty(data) {
+        return data.property_name is string && data.property_name.matches('.*\\S.*') &&
+          data.property_name.size() <= 120 &&
+          data.address is string && data.address.matches('.*\\S.*') &&
+          data.address.size() <= 500 &&
+          data.property_status in ['ACTIVE', 'INACTIVE'] &&
+          (data.get('floor_count', null) == null ||
+            (data.floor_count is int && data.floor_count >= 1 && data.floor_count <= 200));
+      }
+
+      allow get, list: if verified() && activeOwner() &&
+        resource.data.owner_id == request.auth.uid;
+      allow create: if verified() && activeOwner() &&
+        request.resource.data.keys().hasOnly(['owner_id', 'property_name', 'address',
+          'contact_info', 'note', 'property_status', 'floor_count', 'created_at', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['owner_id', 'property_name', 'address',
+          'contact_info', 'note', 'property_status', 'created_at', 'updated_at']) &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.contact_info == {} && request.resource.data.note == '' &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time &&
+        validProperty(request.resource.data);
+      allow update: if verified() && activeOwner() &&
+        resource.data.owner_id == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'property_name', 'address', 'property_status', 'floor_count', 'updated_at']) &&
+        request.resource.data.updated_at == request.time &&
+        validProperty(request.resource.data);
+    }
+    match /Rooms/{roomId} {
+      function activeOwner() {
+        let mapping = get(mappingPath(request.auth.uid)).data;
+        let user = get(/databases/$(database)/documents/Users/$(mapping.user_document_id)).data;
+        return mapping.user_id == user.user_id &&
+          user.firebase_uid == request.auth.uid &&
+          user.email == request.auth.token.email &&
+          user.role == 'OWNER' && user.account_status == 'ACTIVE';
+      }
+      function ownsProperty(id) {
+        return id is string && id.matches('^[^/]+$') &&
+          get(/databases/$(database)/documents/Properties/$(id)).data.owner_id == request.auth.uid;
+      }
+      function validRoom(data) {
+        return data.room_number is string && data.room_number.matches('.*\\S.*') &&
+          data.room_number.size() <= 120 &&
+          data.area is number && data.area > 0 && data.area <= 100000 &&
+          data.base_rent is int && data.base_rent >= 0 &&
+          data.room_status in ['AVAILABLE', 'OCCUPIED', 'MAINTENANCE'] &&
+          data.note is string && data.note.size() <= 2000 &&
+          (data.get('floor', null) == null ||
+            (data.floor is int && data.floor >= 0 && data.floor <= 200)) &&
+          (data.get('room_type', null) == null ||
+            (data.room_type is string && data.room_type.size() <= 120)) &&
+          (data.get('electricity_billing_mode', null) == null ||
+            data.electricity_billing_mode in ['BY_KWH', 'FIXED_PER_ROOM']) &&
+          (data.get('water_billing_mode', null) == null ||
+            data.water_billing_mode in ['BY_M3', 'BY_PERSON', 'FIXED_PER_ROOM']);
+      }
+      function tenantHasActiveLease(data) {
+        let lockPath = /databases/$(database)/documents/ContractRoomLocks/$(roomId);
+        let lock = get(lockPath).data;
+        let contractPath = /databases/$(database)/documents/Contracts/$(lock.contract_id);
+        let contract = get(contractPath).data;
+        let tenantPath = /databases/$(database)/documents/Tenants/$(contract.tenant_id);
+        let tenant = get(tenantPath).data;
+        return tenantAccount() && exists(lockPath) && lock.room_id == roomId &&
+          lock.contract_id is string && exists(contractPath) &&
+          contract.room_id == roomId && contract.property_id == data.property_id &&
+          contract.contract_status == 'ACTIVE' &&
+          contract.representative_tenant_id == contract.tenant_id &&
+          contract.start_date <= request.time && contract.end_date >= request.time &&
+          exists(tenantPath) && tenant.tenant_id == contract.tenant_id &&
+          tenant.user_id == currentUserDocumentId() && tenant.link_status == 'LINKED';
+      }
+      allow get: if (verified() && activeOwner() && ownsProperty(resource.data.property_id)) ||
+        tenantHasActiveLease(resource.data);
+      allow list: if verified() && activeOwner() && ownsProperty(resource.data.property_id);
+      allow create: if verified() && activeOwner() &&
+        request.resource.data.keys().hasOnly(['property_id', 'room_number', 'area',
+          'base_rent', 'room_status', 'note', 'floor', 'room_type',
+          'electricity_billing_mode', 'water_billing_mode', 'created_at', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['property_id', 'room_number', 'area',
+          'base_rent', 'room_status', 'note', 'created_at', 'updated_at']) &&
+        ownsProperty(request.resource.data.property_id) &&
+        !exists(/databases/$(database)/documents/ContractRoomLocks/$(roomId)) &&
+        getAfter(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.owner_id == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.property_id == request.resource.data.property_id &&
+        getAfter(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.room_id == roomId &&
+        getAfter(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.contract_id == null &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time && validRoom(request.resource.data);
+      allow update: if verified() && activeOwner() && ownsProperty(resource.data.property_id) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'room_number', 'area', 'base_rent', 'room_status', 'note', 'floor', 'room_type',
+          'electricity_billing_mode', 'water_billing_mode', 'updated_at']) &&
+        (request.resource.data.room_status != 'AVAILABLE' ||
+          resource.data.room_status == 'AVAILABLE' ||
+          (exists(/databases/$(database)/documents/ContractRoomLocks/$(roomId)) &&
+            (get(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.contract_id == null ||
+             get(/databases/$(database)/documents/Contracts/$(get(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.contract_id)).data.contract_status == 'ENDED' ||
+             get(/databases/$(database)/documents/Contracts/$(get(/databases/$(database)/documents/ContractRoomLocks/$(roomId)).data.contract_id)).data.end_date <= request.time))) &&
+        request.resource.data.updated_at == request.time && validRoom(request.resource.data);
+    }
+
+    function contractActiveOwner() {
+      let mapping = get(mappingPath(request.auth.uid)).data;
+      let user = get(/databases/$(database)/documents/Users/$(mapping.user_document_id)).data;
+      return verified() && mapping.user_id == user.user_id &&
+        user.firebase_uid == request.auth.uid &&
+        user.email == request.auth.token.email &&
+        user.role == 'OWNER' && user.account_status == 'ACTIVE';
+    }
+    function contractOwnsRoom(roomId) {
+      return roomId is string && roomId.matches('^[^/]+$') &&
+        get(/databases/$(database)/documents/Properties/$(get(/databases/$(database)/documents/Rooms/$(roomId)).data.property_id)).data.owner_id == request.auth.uid;
+    }
+    function contractTenantIndexed(tenantId) {
+      let tenant = getAfter(/databases/$(database)/documents/Tenants/$(tenantId)).data;
+      return tenant.owner_id == request.auth.uid &&
+        tenant.phone_number is string &&
+        tenant.phone_number.matches('^0[0-9]{9}$') &&
+        tenant.phone_index_hash is string &&
+        tenant.phone_index_hash.matches('^[0-9a-f]{64}$') &&
+        tenant.phone_index_hash == hashing.sha256(tenant.phone_number).toHexString().lower() &&
+        getAfter(/databases/$(database)/documents/OwnerTenantPhoneIndexes/$(request.auth.uid)/phones/$(tenant.phone_index_hash)).data.tenant_id == tenantId;
+    }
+    match /Tenants/{tenantId} {
+      allow get, list: if verified() && contractActiveOwner() &&
+        resource.data.owner_id == request.auth.uid;
+      function validOwnerProfileUpdate() {
+        let currentPhone = resource.data.phone_number;
+        let updatedPhone = request.resource.data.phone_number;
+        let currentHash = resource.data.get('phone_index_hash', '');
+        let updatedHash = request.resource.data.phone_index_hash;
+        let currentIndex = /databases/$(database)/documents/OwnerTenantPhoneIndexes/$(request.auth.uid)/phones/$(currentHash);
+        let updatedIndex = /databases/$(database)/documents/OwnerTenantPhoneIndexes/$(request.auth.uid)/phones/$(updatedHash);
+        let identity = request.resource.data.identity_info;
+        return verified() && contractActiveOwner() &&
+          resource.data.owner_id == request.auth.uid &&
+          resource.data.tenant_id == tenantId &&
+          request.resource.data.tenant_id == resource.data.tenant_id &&
+          request.resource.data.owner_id == resource.data.owner_id &&
+          request.resource.data.user_id == resource.data.user_id &&
+          request.resource.data.link_status == resource.data.link_status &&
+          request.resource.data.linked_at == resource.data.linked_at &&
+          request.resource.data.linked_by == resource.data.linked_by &&
+          request.resource.data.created_for_contract_id == resource.data.created_for_contract_id &&
+          request.resource.data.created_at == resource.data.created_at &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'full_name', 'phone_number', 'phone_index_hash', 'email',
+            'identity_info', 'updated_at'
+          ]) &&
+          request.resource.data.full_name is string &&
+          request.resource.data.full_name.matches('.*\\S.*') &&
+          request.resource.data.full_name.size() >= 2 &&
+          request.resource.data.full_name.size() <= 120 &&
+          updatedPhone is string && updatedPhone.matches('^0[0-9]{9}$') &&
+          updatedHash is string &&
+          updatedHash == hashing.sha256(updatedPhone).toHexString().lower() &&
+          request.resource.data.email is string &&
+          request.resource.data.email.size() <= 254 &&
+          request.resource.data.updated_at == request.time &&
+          identity is map &&
+          identity.diff(resource.data.get('identity_info', {})).affectedKeys().hasOnly([
+            'date_of_birth', 'gender', 'cccd', 'hometown'
+          ]) &&
+          (!('date_of_birth' in identity) || identity.date_of_birth is timestamp) &&
+          (!('gender' in identity) || identity.gender in ['MALE', 'FEMALE']) &&
+          (!('cccd' in identity) || (identity.cccd is string && identity.cccd.matches('^[0-9]{12}$'))) &&
+          (!('hometown' in identity) || (identity.hometown is string && identity.hometown.size() >= 2 && identity.hometown.size() <= 120)) &&
+          (updatedPhone == currentPhone
+            ? updatedHash == currentHash
+            : currentPhone is string &&
+              currentHash == hashing.sha256(currentPhone).toHexString().lower() &&
+              get(currentIndex).data.tenant_id == tenantId &&
+              !exists(updatedIndex) &&
+              getAfter(updatedIndex).data.tenant_id == tenantId &&
+              getAfter(updatedIndex).data.created_at == request.time);
+      }
+      allow create: if verified() && contractActiveOwner() &&
+        request.resource.data.keys().hasOnly(['tenant_id', 'owner_id', 'user_id',
+          'full_name', 'phone_number', 'phone_index_hash', 'created_for_contract_id',
+          'email', 'identity_info', 'created_at', 'updated_at', 'link_status', 'linked_at', 'linked_by']) &&
+        request.resource.data.keys().hasAll(['tenant_id', 'owner_id', 'user_id',
+          'full_name', 'phone_number', 'phone_index_hash', 'created_for_contract_id',
+          'email', 'identity_info', 'created_at', 'updated_at']) &&
+        request.resource.data.tenant_id == tenantId &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.user_id == null &&
+        request.resource.data.full_name is string &&
+        request.resource.data.full_name.matches('.*\\S.*') &&
+        request.resource.data.full_name.size() >= 2 &&
+        request.resource.data.full_name.size() <= 120 &&
+        request.resource.data.phone_number is string &&
+        request.resource.data.phone_number.matches('^0[0-9]{9}$') &&
+        request.resource.data.phone_index_hash is string &&
+        request.resource.data.phone_index_hash.matches('^[0-9a-f]{64}$') &&
+        request.resource.data.phone_index_hash == hashing.sha256(request.resource.data.phone_number).toHexString().lower() &&
+        request.resource.data.created_for_contract_id is string &&
+        request.resource.data.created_for_contract_id.matches('^[^/]+$') &&
+        !exists(/databases/$(database)/documents/OwnerTenantPhoneIndexes/$(request.auth.uid)/phones/$(request.resource.data.phone_index_hash)) &&
+        getAfter(/databases/$(database)/documents/OwnerTenantPhoneIndexes/$(request.auth.uid)/phones/$(request.resource.data.phone_index_hash)).data.tenant_id == tenantId &&
+        !exists(/databases/$(database)/documents/Contracts/$(request.resource.data.created_for_contract_id)) &&
+        getAfter(/databases/$(database)/documents/Contracts/$(request.resource.data.created_for_contract_id)).data.tenant_id == tenantId &&
+        request.resource.data.email == '' && request.resource.data.identity_info == {} &&
+        (!('link_status' in request.resource.data) || request.resource.data.link_status == 'UNLINKED') &&
+        (!('linked_at' in request.resource.data) || request.resource.data.linked_at == null) &&
+        (!('linked_by' in request.resource.data) || request.resource.data.linked_by == null) &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time;
+      allow update: if validOwnerProfileUpdate();
+    }
+    match /OwnerTenantPhoneIndexes/{ownerId}/phones/{phoneHash} {
+      function ownerProfilePhoneIndexCreate() {
+        let tenantId = request.resource.data.tenant_id;
+        let tenantPath = /databases/$(database)/documents/Tenants/$(tenantId);
+        let previous = get(tenantPath).data;
+        let updated = getAfter(tenantPath).data;
+        return verified() && contractActiveOwner() &&
+          ownerId == request.auth.uid &&
+          tenantId is string && tenantId.matches('^[^/]+$') &&
+          request.resource.data.keys().hasOnly(['tenant_id', 'created_at']) &&
+          request.resource.data.keys().hasAll(['tenant_id', 'created_at']) &&
+          request.resource.data.created_at == request.time &&
+          previous.owner_id == request.auth.uid &&
+          previous.tenant_id == tenantId &&
+          previous.phone_number is string &&
+          updated.owner_id == request.auth.uid &&
+          updated.tenant_id == tenantId &&
+          updated.phone_index_hash == phoneHash &&
+          updated.phone_number is string &&
+          updated.phone_number.matches('^0[0-9]{9}$') &&
+          previous.phone_number != updated.phone_number &&
+          hashing.sha256(updated.phone_number).toHexString().lower() == phoneHash;
+      }
+      function ownerProfilePhoneIndexDelete() {
+        let tenantId = resource.data.tenant_id;
+        let tenantPath = /databases/$(database)/documents/Tenants/$(tenantId);
+        let updatedTenant = getAfter(tenantPath).data;
+        let updatedHash = updatedTenant.phone_index_hash;
+        let updatedIndex = /databases/$(database)/documents/OwnerTenantPhoneIndexes/$(request.auth.uid)/phones/$(updatedHash);
+        return verified() && contractActiveOwner() &&
+          ownerId == request.auth.uid &&
+          tenantId is string && tenantId.matches('^[^/]+$') &&
+          get(tenantPath).data.owner_id == request.auth.uid &&
+          get(tenantPath).data.phone_index_hash == phoneHash &&
+          updatedTenant.owner_id == request.auth.uid &&
+          updatedTenant.tenant_id == tenantId &&
+          updatedHash is string && updatedHash != phoneHash &&
+          getAfter(updatedIndex).data.tenant_id == tenantId;
+      }
+      allow get: if verified() && contractActiveOwner() && ownerId == request.auth.uid;
+      allow create: if verified() && contractActiveOwner() && ownerId == request.auth.uid &&
+        phoneHash.matches('^[0-9a-f]{64}$') &&
+        request.resource.data.keys().hasOnly(['tenant_id', 'created_at']) &&
+        request.resource.data.keys().hasAll(['tenant_id', 'created_at']) &&
+        request.resource.data.tenant_id is string &&
+        request.resource.data.tenant_id.matches('^[^/]+$') &&
+        request.resource.data.created_at == request.time &&
+        !exists(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)) &&
+        getAfter(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.owner_id == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.phone_index_hash == phoneHash &&
+        getAfter(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.phone_number is string &&
+        getAfter(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.phone_number.matches('^0[0-9]{9}$') &&
+        hashing.sha256(getAfter(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.phone_number).toHexString().lower() == phoneHash ||
+        ownerProfilePhoneIndexCreate();
+      allow delete: if ownerProfilePhoneIndexDelete();
+    }
+    match /Contracts/{contractId} {
+      allow get, list: if (tenantAccount() && resource.data.tenant_id is string &&
+          get(/databases/$(database)/documents/Tenants/$(resource.data.tenant_id)).data.user_id == currentUserDocumentId() &&
+          get(/databases/$(database)/documents/Tenants/$(resource.data.tenant_id)).data.link_status == 'LINKED' &&
+          get(/databases/$(database)/documents/Tenants/$(resource.data.tenant_id)).data.owner_id == resource.data.owner_id) ||
+        (verified() && contractActiveOwner() && contractOwnsRoom(resource.data.room_id));
+      allow create: if verified() && contractActiveOwner() &&
+        request.resource.data.keys().hasOnly(['owner_id', 'property_id', 'room_id',
+          'tenant_id', 'representative_tenant_id', 'contract_status', 'start_date',
+          'move_in_date', 'end_date', 'move_out_date', 'monthly_rent',
+          'deposit_amount', 'note', 'created_by', 'signed_at', 'created_at', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['owner_id', 'property_id', 'room_id',
+          'tenant_id', 'representative_tenant_id', 'contract_status', 'start_date',
+          'move_in_date', 'end_date', 'move_out_date', 'monthly_rent',
+          'deposit_amount', 'note', 'created_by', 'signed_at', 'created_at', 'updated_at']) &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.created_by == request.auth.uid &&
+        contractOwnsRoom(request.resource.data.room_id) &&
+        get(/databases/$(database)/documents/Rooms/$(request.resource.data.room_id)).data.property_id == request.resource.data.property_id &&
+        get(/databases/$(database)/documents/Rooms/$(request.resource.data.room_id)).data.room_status == 'AVAILABLE' &&
+        getAfter(/databases/$(database)/documents/Rooms/$(request.resource.data.room_id)).data.room_status == 'OCCUPIED' &&
+        request.resource.data.tenant_id is string &&
+        request.resource.data.tenant_id.matches('^[^/]+$') &&
+        request.resource.data.representative_tenant_id == request.resource.data.tenant_id &&
+        contractTenantIndexed(request.resource.data.tenant_id) &&
+        exists(/databases/$(database)/documents/ContractRoomLocks/$(request.resource.data.room_id)) &&
+        getAfter(/databases/$(database)/documents/ContractRoomLocks/$(request.resource.data.room_id)).data.contract_id == contractId &&
+        request.resource.data.contract_status == 'ACTIVE' &&
+        request.resource.data.start_date == request.time &&
+        request.resource.data.move_in_date == request.time &&
+        request.resource.data.signed_at == request.time &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time &&
+        request.resource.data.end_date is timestamp &&
+        request.resource.data.end_date > request.time &&
+        request.resource.data.move_out_date == null &&
+        request.resource.data.monthly_rent is int && request.resource.data.monthly_rent >= 0 &&
+        request.resource.data.deposit_amount is int && request.resource.data.deposit_amount >= 0 &&
+        request.resource.data.note is string && request.resource.data.note.size() <= 2000;
+    }
+    match /ContractRoomLocks/{roomId} {
+      function validLock() {
+        let data = request.resource.data;
+        let contract = getAfter(/databases/$(database)/documents/Contracts/$(data.contract_id)).data;
+        return data.keys().hasOnly(['owner_id', 'property_id', 'room_id', 'contract_id', 'updated_at']) &&
+          data.keys().hasAll(['owner_id', 'property_id', 'room_id', 'contract_id', 'updated_at']) &&
+          data.owner_id == request.auth.uid && data.room_id == roomId &&
+          data.contract_id is string && data.contract_id.matches('^[^/]+$') &&
+          data.updated_at == request.time &&
+          contract.owner_id == request.auth.uid &&
+          contract.room_id == roomId && contract.property_id == data.property_id;
+      }
+      allow get: if verified() && contractActiveOwner() && contractOwnsRoom(roomId);
+      allow create: if verified() && contractActiveOwner() &&
+        (!exists(/databases/$(database)/documents/Rooms/$(roomId)) ||
+         (get(/databases/$(database)/documents/Rooms/$(roomId)).data.property_id == request.resource.data.property_id &&
+          exists(/databases/$(database)/documents/ContractRoomLockAuthorizations/$(roomId)) &&
+          get(/databases/$(database)/documents/ContractRoomLockAuthorizations/$(roomId)).data.room_id == roomId &&
+          get(/databases/$(database)/documents/ContractRoomLockAuthorizations/$(roomId)).data.property_id == request.resource.data.property_id &&
+          get(/databases/$(database)/documents/ContractRoomLockAuthorizations/$(roomId)).data.owner_id == request.auth.uid &&
+          get(/databases/$(database)/documents/ContractRoomLockAuthorizations/$(roomId)).data.status == 'NO_ACTIVE_CONTRACT' &&
+          get(/databases/$(database)/documents/ContractRoomLockAuthorizations/$(roomId)).data.reviewed_at is timestamp)) &&
+        getAfter(/databases/$(database)/documents/Rooms/$(roomId)).data.property_id == request.resource.data.property_id &&
+        get(/databases/$(database)/documents/Properties/$(request.resource.data.property_id)).data.owner_id == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['owner_id', 'property_id', 'room_id', 'contract_id', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['owner_id', 'property_id', 'room_id', 'contract_id', 'updated_at']) &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.room_id == roomId &&
+        request.resource.data.contract_id == null &&
+        request.resource.data.updated_at == request.time;
+      allow update: if verified() && contractActiveOwner() && contractOwnsRoom(roomId) &&
+        resource.data.owner_id == request.auth.uid &&
+        resource.data.property_id == request.resource.data.property_id &&
+        (resource.data.contract_id == null ||
+         get(/databases/$(database)/documents/Contracts/$(resource.data.contract_id)).data.contract_status == 'ENDED' ||
+         get(/databases/$(database)/documents/Contracts/$(resource.data.contract_id)).data.end_date <= request.time) &&
+        !exists(/databases/$(database)/documents/Contracts/$(request.resource.data.contract_id)) &&
+        validLock();
+    }
+
+    match /TenantLinkInvitations/{invitationId} {
+      allow get: if (verified() && contractActiveOwner() && resource.data.owner_id == request.auth.uid) ||
+        (tenantAccount() && resource.data.status == 'PENDING' && resource.data.expires_at > request.time);
+      allow list: if verified() && contractActiveOwner() && resource.data.owner_id == request.auth.uid;
+      allow create: if verified() && contractActiveOwner() &&
+        invitationId.matches('^[0-9a-f]{64}$') &&
+        request.resource.data.keys().hasOnly(['owner_id','tenant_id','status','created_by','created_at','expires_at']) &&
+        request.resource.data.keys().hasAll(['owner_id','tenant_id','status','created_by','created_at','expires_at']) &&
+        request.resource.data.owner_id == request.auth.uid && request.resource.data.created_by == request.auth.uid &&
+        request.resource.data.status == 'PENDING' && request.resource.data.created_at == request.time &&
+        request.resource.data.expires_at is timestamp && request.resource.data.expires_at > request.time &&
+        request.resource.data.expires_at <= request.time + duration.value(7, 'd') &&
+        get(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.owner_id == request.auth.uid &&
+        get(/databases/$(database)/documents/Tenants/$(request.resource.data.tenant_id)).data.user_id == null;
+      allow update: if verified() && (
+        (contractActiveOwner() && resource.data.owner_id == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','used_at','cancelled_at','approved_uid']) &&
+          ((resource.data.status in ['PENDING','CLAIMED'] && request.resource.data.status == 'CANCELLED' && request.resource.data.cancelled_at == request.time) ||
+           (resource.data.status == 'CLAIMED' && request.resource.data.status == 'USED' && request.resource.data.used_at == request.time &&
+            request.resource.data.approved_uid is string && resource.data.expires_at > request.time &&
+            get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)/requests/$(request.resource.data.approved_uid)).data.firebase_uid == request.resource.data.approved_uid &&
+            get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)/requests/$(request.resource.data.approved_uid)).data.status == 'PENDING' &&
+            getAfter(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)/requests/$(request.resource.data.approved_uid)).data.status == 'APPROVED'))) ||
+        (tenantAccount() && resource.data.status == 'PENDING' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','requested_by','claimed_at']) &&
+          request.resource.data.status == 'CLAIMED' && request.resource.data.requested_by == request.auth.uid &&
+          request.resource.data.claimed_at == request.time &&
+          getAfter(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)/requests/$(request.auth.uid)).data.status == 'PENDING'));
+
+      match /requests/{tenantUid} {
+        allow get: if (tenantAccount() && tenantUid == request.auth.uid) ||
+          (verified() && contractActiveOwner() && get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.owner_id == request.auth.uid);
+        allow list: if verified() && contractActiveOwner() &&
+          get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.owner_id == request.auth.uid;
+        allow create: if tenantAccount() && tenantUid == request.auth.uid &&
+          request.resource.data.keys().hasOnly(['firebase_uid','user_document_id','full_name','email','status','created_at']) &&
+          request.resource.data.keys().hasAll(['firebase_uid','user_document_id','full_name','email','status','created_at']) &&
+          request.resource.data.firebase_uid == request.auth.uid &&
+          request.resource.data.user_document_id == currentUserDocumentId() &&
+          request.resource.data.full_name == get(/databases/$(database)/documents/Users/$(currentUserDocumentId())).data.full_name &&
+          request.resource.data.email == get(/databases/$(database)/documents/Users/$(currentUserDocumentId())).data.email &&
+          request.resource.data.status == 'PENDING' && request.resource.data.created_at == request.time &&
+          get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.status == 'PENDING' &&
+          get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.expires_at > request.time &&
+          get(/databases/$(database)/documents/Tenants/$(get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.tenant_id)).data.owner_id == get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.owner_id &&
+          get(/databases/$(database)/documents/Tenants/$(get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.tenant_id)).data.user_id == null &&
+          getAfter(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.status == 'CLAIMED' &&
+          getAfter(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.requested_by == request.auth.uid;
+        allow update: if verified() && contractActiveOwner() &&
+          get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.owner_id == request.auth.uid &&
+          resource.data.status == 'PENDING' && request.resource.data.status == 'APPROVED' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','approved_at']) &&
+          request.resource.data.approved_at == request.time &&
+          getAfter(/databases/$(database)/documents/Tenants/$(get(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.tenant_id)).data.user_id == resource.data.user_document_id &&
+          resource.data.firebase_uid == tenantUid &&
+          getAfter(/databases/$(database)/documents/TenantLinkInvitations/$(invitationId)).data.status == 'USED';
+      }
+    }
+
+    function serviceOwnsProperty(propertyId) {
+      return propertyId is string && propertyId.matches('^[^/]+$') &&
+        get(/databases/$(database)/documents/Properties/$(propertyId)).data.owner_id == request.auth.uid;
+    }
+
+    function serviceOwnsRoom(roomId, propertyId) {
+      return roomId is string && roomId.matches('^[^/]+$') &&
+        serviceOwnsProperty(propertyId) &&
+        get(/databases/$(database)/documents/Rooms/$(roomId)).data.property_id == propertyId;
+    }
+
+    function validService(data) {
+      return data.service_name is string && data.service_name.matches('.*\\S.*') &&
+        data.service_name.size() <= 60 &&
+        data.description is string && data.description.size() <= 200 &&
+        data.pricing_type in ['FIXED', 'METERED', 'PER_USE'] &&
+        data.price is int && data.price >= 0 && data.price <= 1000000000000 &&
+        data.unit is string && data.unit.matches('.*\\S.*') && data.unit.size() <= 32 &&
+        data.service_status in ['ACTIVE', 'PAUSED'] &&
+        data.scope_type in ['ENTIRE_SYSTEM', 'SELECTED_PROPERTIES', 'SELECTED_ROOMS'] &&
+        data.property_ids is list && data.property_ids.size() <= 100 &&
+        data.room_ids is list && data.room_ids.size() <= 100 &&
+        ((data.scope_type == 'ENTIRE_SYSTEM' &&
+          data.property_ids.size() == 0 && data.room_ids.size() == 0) ||
+         (data.scope_type == 'SELECTED_PROPERTIES' &&
+          data.property_ids.size() > 0 && data.room_ids.size() == 0) ||
+         (data.scope_type == 'SELECTED_ROOMS' &&
+          data.room_ids.size() > 0 && data.property_ids.size() == 0));
+    }
+
+    function serviceScopeContains(data, propertyId, roomId) {
+      return data.scope_type == 'ENTIRE_SYSTEM' ||
+        (data.scope_type == 'SELECTED_PROPERTIES' &&
+          data.property_ids.hasAny([propertyId])) ||
+        (data.scope_type == 'SELECTED_ROOMS' &&
+          data.room_ids.hasAny([roomId]));
+    }
+
+    function servicePath(serviceId) {
+      return /databases/$(database)/documents/Services/$(serviceId);
+    }
+
+    function utilityRatePath(rateId) {
+      return /databases/$(database)/documents/UtilityRates/$(rateId);
+    }
+
+    function utilityRateLockPath(propertyId, utilityType) {
+      return /databases/$(database)/documents/Properties/$(propertyId)/UtilityRateLocks/$(utilityType);
+    }
+
+    function validUtilityRate(data, propertyId, utilityType) {
+      return data.keys().hasOnly(['property_id', 'utility_type', 'unit',
+          'unit_price', 'effective_from', 'effective_to', 'created_by']) &&
+        data.keys().hasAll(['property_id', 'utility_type', 'unit',
+          'unit_price', 'effective_from', 'effective_to', 'created_by']) &&
+        data.property_id == propertyId &&
+        data.utility_type == utilityType &&
+        ((utilityType == 'ELECTRICITY' && data.unit == 'kWh') ||
+         (utilityType == 'WATER' && data.unit == 'm³')) &&
+        data.unit_price is int && data.unit_price >= 0 &&
+        data.unit_price <= 1000000000000 &&
+        data.created_by == request.auth.uid;
+    }
+
+    function previousRateClosed(previousRateId, propertyId, utilityType) {
+      return previousRateId is string && previousRateId.matches('^[^/]+$') &&
+        get(utilityRatePath(previousRateId)).data.property_id == propertyId &&
+        get(utilityRatePath(previousRateId)).data.utility_type == utilityType &&
+        get(utilityRatePath(previousRateId)).data.effective_to == null &&
+        getAfter(utilityRatePath(previousRateId)).data.effective_to == request.time;
+    }
+
+    match /Services/{serviceId} {
+      allow get, list: if verified() && contractActiveOwner() &&
+        resource.data.owner_id == request.auth.uid;
+      allow create: if verified() && contractActiveOwner() &&
+        request.resource.data.keys().hasOnly(['owner_id', 'created_by',
+          'service_name', 'description', 'pricing_type', 'price', 'unit',
+          'service_status', 'scope_type', 'property_ids', 'room_ids',
+          'created_at', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['owner_id', 'created_by',
+          'service_name', 'description', 'pricing_type', 'price', 'unit',
+          'service_status', 'scope_type', 'property_ids', 'room_ids',
+          'created_at', 'updated_at']) &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.created_by == request.auth.uid &&
+        request.resource.data.service_status == 'ACTIVE' &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time &&
+        validService(request.resource.data);
+      allow update: if verified() && contractActiveOwner() &&
+        resource.data.owner_id == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'service_name', 'description', 'pricing_type', 'price', 'unit',
+          'service_status', 'updated_at']) &&
+        request.resource.data.updated_at == request.time &&
+        validService(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /AppliedServices/{applicationId} {
+      function validApplication(data, serviceData) {
+        return data.keys().hasOnly(['service_id', 'property_id', 'room_id',
+            'price', 'effective_from', 'effective_to']) &&
+          data.keys().hasAll(['service_id', 'property_id', 'room_id',
+            'price', 'effective_from', 'effective_to']) &&
+          data.service_id is string && data.service_id.matches('^[^/]+$') &&
+          data.property_id is string && data.property_id.matches('^[^/]+$') &&
+          data.room_id is string && data.room_id.matches('^[^/]+$') &&
+          data.price is int && data.price >= 0 && data.price <= 1000000000000 &&
+          data.effective_from == request.time &&
+          data.effective_to == null &&
+          serviceData.owner_id == request.auth.uid &&
+          serviceData.service_status == 'ACTIVE' &&
+          data.price == serviceData.price &&
+          serviceScopeContains(serviceData, data.property_id, data.room_id) &&
+          serviceOwnsRoom(data.room_id, data.property_id);
+      }
+
+      allow get, list: if verified() && contractActiveOwner() &&
+        get(servicePath(resource.data.service_id)).data.owner_id == request.auth.uid;
+      allow create: if verified() && contractActiveOwner() &&
+        validApplication(
+          request.resource.data,
+          getAfter(servicePath(request.resource.data.service_id)).data) &&
+        getAfter(servicePath(request.resource.data.service_id)).data.updated_at == request.time;
+      allow update: if verified() && contractActiveOwner() &&
+        resource.data.effective_to == null &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['effective_to']) &&
+        request.resource.data.effective_to == request.time &&
+        serviceOwnsRoom(resource.data.room_id, resource.data.property_id) &&
+        get(servicePath(resource.data.service_id)).data.owner_id == request.auth.uid &&
+        getAfter(servicePath(resource.data.service_id)).data.updated_at == request.time;
+      allow delete: if false;
+    }
+
+    match /UtilityRates/{rateId} {
+      function ownsRateProperty(propertyId) {
+        return propertyId is string && propertyId.matches('^[^/]+$') &&
+          get(/databases/$(database)/documents/Properties/$(propertyId)).data.owner_id == request.auth.uid;
+      }
+
+      allow get, list: if verified() && contractActiveOwner() &&
+        ownsRateProperty(resource.data.property_id);
+      allow create: if verified() && contractActiveOwner() &&
+        ownsRateProperty(request.resource.data.property_id) &&
+        validUtilityRate(
+          request.resource.data,
+          request.resource.data.property_id,
+          request.resource.data.utility_type) &&
+        request.resource.data.effective_from == request.time &&
+        request.resource.data.effective_to == null &&
+        getAfter(utilityRateLockPath(
+          request.resource.data.property_id,
+          request.resource.data.utility_type)).data.current_rate_id == rateId &&
+        getAfter(utilityRateLockPath(
+          request.resource.data.property_id,
+          request.resource.data.utility_type)).data.updated_at == request.time &&
+        (getAfter(utilityRateLockPath(
+          request.resource.data.property_id,
+          request.resource.data.utility_type)).data.previous_rate_id == null ||
+         previousRateClosed(
+          getAfter(utilityRateLockPath(
+            request.resource.data.property_id,
+            request.resource.data.utility_type)).data.previous_rate_id,
+          request.resource.data.property_id,
+          request.resource.data.utility_type));
+      allow update: if verified() && contractActiveOwner() &&
+        ownsRateProperty(resource.data.property_id) &&
+        resource.data.effective_to == null &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['effective_to']) &&
+        request.resource.data.effective_to == request.time &&
+        ((!exists(utilityRateLockPath(
+            resource.data.property_id,
+            resource.data.utility_type)) &&
+          getAfter(utilityRateLockPath(
+            resource.data.property_id,
+            resource.data.utility_type)).data.previous_rate_id == rateId) ||
+         (exists(utilityRateLockPath(
+            resource.data.property_id,
+            resource.data.utility_type)) &&
+          get(utilityRateLockPath(
+            resource.data.property_id,
+            resource.data.utility_type)).data.current_rate_id == rateId &&
+          getAfter(utilityRateLockPath(
+            resource.data.property_id,
+            resource.data.utility_type)).data.previous_rate_id == rateId)) &&
+        getAfter(utilityRateLockPath(
+          resource.data.property_id,
+          resource.data.utility_type)).data.updated_at == request.time;
+      allow delete: if false;
+    }
+
+    match /Properties/{propertyId}/UtilityRateLocks/{utilityType} {
+      function ownsProperty() {
+        return contractActiveOwner() &&
+          get(/databases/$(database)/documents/Properties/$(propertyId)).data.owner_id == request.auth.uid;
+      }
+
+      function validNewLock() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['owner_id', 'property_id', 'utility_type',
+            'current_rate_id', 'previous_rate_id', 'updated_at']) &&
+          data.keys().hasAll(['owner_id', 'property_id', 'utility_type',
+            'current_rate_id', 'previous_rate_id', 'updated_at']) &&
+          data.owner_id == request.auth.uid &&
+          data.property_id == propertyId &&
+          data.utility_type == utilityType &&
+          utilityType in ['ELECTRICITY', 'WATER'] &&
+          data.current_rate_id is string && data.current_rate_id.matches('^[^/]+$') &&
+          data.updated_at == request.time &&
+          getAfter(utilityRatePath(data.current_rate_id)).data.property_id == propertyId &&
+          getAfter(utilityRatePath(data.current_rate_id)).data.utility_type == utilityType &&
+          getAfter(utilityRatePath(data.current_rate_id)).data.effective_from == request.time &&
+          getAfter(utilityRatePath(data.current_rate_id)).data.effective_to == null &&
+          ((data.previous_rate_id == null && !exists(
+              utilityRateLockPath(propertyId, utilityType))) ||
+           (data.previous_rate_id == null && exists(
+              utilityRateLockPath(propertyId, utilityType)) &&
+              resource.data.current_rate_id == null) ||
+           (previousRateClosed(data.previous_rate_id, propertyId, utilityType) &&
+            (!exists(utilityRateLockPath(propertyId, utilityType)) ||
+             resource.data.current_rate_id == data.previous_rate_id)));
+      }
+
+      allow get: if verified() && ownsProperty() &&
+        (!exists(utilityRateLockPath(propertyId, utilityType)) ||
+         resource.data.owner_id == request.auth.uid);
+      allow list: if verified() && ownsProperty() &&
+        resource.data.owner_id == request.auth.uid;
+      allow create: if verified() && ownsProperty() &&
+        !exists(utilityRateLockPath(propertyId, utilityType)) &&
+        validNewLock();
+      allow update: if verified() && ownsProperty() &&
+        resource.data.owner_id == request.auth.uid &&
+        resource.data.property_id == propertyId &&
+        resource.data.utility_type == utilityType &&
+        resource.data.current_rate_id is string &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'current_rate_id', 'previous_rate_id', 'updated_at']) &&
+        request.resource.data.previous_rate_id == resource.data.current_rate_id &&
+        previousRateClosed(
+          request.resource.data.previous_rate_id,
+          propertyId,
+          utilityType) &&
+        validNewLock();
+      allow delete: if false;
+    }
+    match /MaintenanceRequests/{requestId} {
+      function maintenanceOwnsProperty(propertyId) {
+        return propertyId is string && propertyId.matches('^[^/]+$') &&
+          get(/databases/$(database)/documents/Properties/$(propertyId)).data.owner_id == request.auth.uid;
+      }
+
+      function ownerCanReadRequest(data) {
+        return contractActiveOwner() &&
+          data.property_id is string &&
+          maintenanceOwnsProperty(data.property_id);
+      }
+
+      function ownerCanChangeRequest(data) {
+        return ownerCanReadRequest(data) &&
+          data.request_id == requestId &&
+          data.room_id is string &&
+          data.tenant_id is string;
+      }
+
+      function immutableRequestIdentity() {
+        return request.resource.data.request_id == resource.data.request_id &&
+          request.resource.data.property_id == resource.data.property_id &&
+          request.resource.data.room_id == resource.data.room_id &&
+          request.resource.data.tenant_id == resource.data.tenant_id;
+      }
+
+      function tenantProfile(tenantId) {
+        return /databases/$(database)/documents/Tenants/$(tenantId);
+      }
+      function tenantCanRead(data) {
+        let profilePath = tenantProfile(data.tenant_id);
+        let profile = get(profilePath).data;
+        return tenantAccount() && data.tenant_id is string &&
+          data.tenant_id.matches('^[^/]+$') && exists(profilePath) &&
+          profile.tenant_id == data.tenant_id &&
+          profile.user_id == currentUserDocumentId() && profile.link_status == 'LINKED';
+      }
+      function validTenantCreate(data) {
+        let profilePath = tenantProfile(data.tenant_id);
+        let profile = get(profilePath).data;
+        let lockPath = /databases/$(database)/documents/ContractRoomLocks/$(data.room_id);
+        let lock = get(lockPath).data;
+        let contractPath = /databases/$(database)/documents/Contracts/$(lock.contract_id);
+        let contract = get(contractPath).data;
+        let roomPath = /databases/$(database)/documents/Rooms/$(data.room_id);
+        let room = get(roomPath).data;
+        let propertyPath = /databases/$(database)/documents/Properties/$(data.property_id);
+        let ownerNoticePath = /databases/$(database)/documents/Notifications/$(requestId + '_MAINTENANCE_OWNER');
+        let ownerNotice = getAfter(ownerNoticePath).data;
+        return tenantAccount() && requestId == data.request_id &&
+          requestId.matches('^[A-Za-z0-9_-]{1,128}$') &&
+          data.keys().hasOnly(['request_id', 'property_id', 'room_id', 'room_code',
+            'tenant_id', 'issue_type', 'title', 'description', 'request_status',
+            'created_at', 'updated_at', 'completed_at', 'image_url', 'manager_id',
+            'resolution_note']) &&
+          data.keys().hasAll(['request_id', 'property_id', 'room_id', 'room_code',
+            'tenant_id', 'issue_type', 'title', 'description', 'request_status',
+            'created_at', 'updated_at', 'completed_at', 'image_url', 'manager_id',
+            'resolution_note']) &&
+          data.tenant_id is string && data.tenant_id.matches('^[^/]+$') &&
+          exists(profilePath) && profile.tenant_id == data.tenant_id &&
+          profile.user_id == currentUserDocumentId() && profile.link_status == 'LINKED' &&
+          data.room_id is string && data.room_id.matches('^[^/]+$') &&
+          exists(lockPath) && lock.room_id == data.room_id &&
+          lock.contract_id is string && exists(contractPath) &&
+          contract.contract_status == 'ACTIVE' && contract.owner_id == profile.owner_id &&
+          contract.tenant_id == data.tenant_id &&
+          contract.representative_tenant_id == data.tenant_id &&
+          contract.room_id == data.room_id && contract.property_id == data.property_id &&
+          contract.start_date <= request.time && contract.end_date >= request.time &&
+          exists(roomPath) && room.property_id == data.property_id &&
+          room.room_number == data.room_code && exists(propertyPath) &&
+          get(propertyPath).data.owner_id == profile.owner_id &&
+          data.issue_type in ['water', 'electricity', 'air_conditioner', 'door_lock', 'internet', 'other'] &&
+          data.title is string && data.title.matches('.*\\S.*') && data.title.size() <= 120 &&
+          data.description is string && data.description.matches('.*\\S.*') && data.description.size() <= 500 &&
+          data.request_status == 'PENDING' && data.created_at == request.time &&
+          data.updated_at == request.time && data.completed_at == null &&
+          data.image_url == '' && data.manager_id == '' && data.resolution_note == '' &&
+          !exists(/databases/$(database)/documents/MaintenanceRequests/$(requestId)) &&
+          ownerNotice.notification_id == requestId + '_MAINTENANCE_OWNER' &&
+          ownerNotice.notification_type == 'MAINTENANCE_REQUEST_CREATED' &&
+          ownerNotice.recipient_user_id == profile.owner_id &&
+          ownerNotice.recipient_role == 'OWNER' && ownerNotice.owner_id == profile.owner_id &&
+          ownerNotice.tenant_id == data.tenant_id &&
+          ownerNotice.maintenance_request_id == requestId &&
+          ownerNotice.title == 'Yêu cầu sửa chữa mới' &&
+          ownerNotice.body == 'Người thuê đã gửi một yêu cầu sửa chữa.' &&
+          ownerNotice.is_read == false && ownerNotice.read_at == null &&
+          ownerNotice.created_at == request.time &&
+          !exists(ownerNoticePath) && existsAfter(ownerNoticePath);
+      }
+      function statusNoticeId(data) {
+        return requestId + '_MAINTENANCE_' + data.request_status;
+      }
+      function validStatusTransition() {
+        let previous = resource.data.request_status;
+        let next = request.resource.data.request_status;
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let profilePath = tenantProfile(resource.data.tenant_id);
+        let profile = get(profilePath).data;
+        let linkedNoticePath = /databases/$(database)/documents/Notifications/$(statusNoticeId(request.resource.data));
+        return changed.hasOnly(['request_status', 'completed_at', 'updated_at', 'resolution_note']) &&
+          immutableRequestIdentity() &&
+          request.resource.data.updated_at == request.time &&
+          request.resource.data.resolution_note is string &&
+          request.resource.data.resolution_note.size() <= 500 &&
+          (!exists(profilePath) ||
+            (profile.owner_id == request.auth.uid &&
+              profile.tenant_id == resource.data.tenant_id &&
+              (profile.link_status != 'LINKED' ||
+                (existsAfter(linkedNoticePath) &&
+                  getAfter(linkedNoticePath).data.maintenance_request_id == requestId)))) &&
+          ((previous == 'PENDING' && next == 'PROCESSING' &&
+              request.resource.data.completed_at == resource.data.completed_at) ||
+            (previous == 'PENDING' && next == 'REJECTED' &&
+              request.resource.data.completed_at == resource.data.completed_at) ||
+            (previous == 'PROCESSING' && next == 'COMPLETED' &&
+              resource.data.completed_at == null &&
+              request.resource.data.completed_at == request.time) ||
+            (previous == 'PROCESSING' && next == 'REJECTED' &&
+              request.resource.data.completed_at == resource.data.completed_at));
+      }
+
+      allow get: if (resource == null && tenantAccount()) ||
+        ownerCanReadRequest(resource.data) || tenantCanRead(resource.data);
+      allow list: if ownerCanReadRequest(resource.data) || tenantCanRead(resource.data);
+      allow create: if validTenantCreate(request.resource.data);
+      allow update: if ownerCanChangeRequest(resource.data) && validStatusTransition();
+      allow delete: if false;
+    }
+    function utilityReadingPath(readingId) {
+      return /databases/$(database)/documents/UtilityReadings/$(readingId);
+    }
+    function utilityReadingLockPath(roomId, utilityType) {
+      return /databases/$(database)/documents/UtilityReadingLocks/$(roomId + '_' + utilityType);
+    }
+    function utilityReadingAdjustmentPath(readingId) {
+      return /databases/$(database)/documents/UtilityReadingAdjustments/$(readingId);
+    }
+    function utilityReadingOwnsRoom(roomId, propertyId) {
+      return roomId is string && roomId.matches('^[^/]+$') &&
+        propertyId is string && propertyId.matches('^[^/]+$') &&
+        get(/databases/$(database)/documents/Rooms/$(roomId)).data.property_id == propertyId &&
+        get(/databases/$(database)/documents/Properties/$(propertyId)).data.owner_id == request.auth.uid;
+    }
+    function validUtilityReadingPeriod(data, readingId) {
+      return data.period_month is string && data.period_month.matches('^(0[1-9]|1[0-2])$') &&
+        data.period_year is string && data.period_year.matches('^(19|20)[0-9]{2}$') &&
+        data.billing_period == data.period_month + '/' + data.period_year &&
+        readingId == data.room_id + '_' + data.period_year + data.period_month + '_' + data.utility_type &&
+        data.period_start is timestamp;
+    }
+    function utilityReadingPreviousMatches(data, previousId, readingId) {
+      let previous = get(utilityReadingPath(previousId)).data;
+      return previousId is string && previousId.matches('^[^/]+$') &&
+        previous.room_id == data.room_id &&
+        previous.property_id == data.property_id &&
+        previous.utility_type == data.utility_type &&
+        previous.reading_status == 'CONFIRMED' &&
+        (previous.current_reading == data.previous_reading ||
+          (existsAfter(utilityReadingAdjustmentPath(readingId)) &&
+            getAfter(utilityReadingAdjustmentPath(readingId)).data.source_reading_id == previousId &&
+            getAfter(utilityReadingAdjustmentPath(readingId)).data.original_previous_reading == previous.current_reading &&
+            getAfter(utilityReadingAdjustmentPath(readingId)).data.adjusted_previous_reading == data.previous_reading)) &&
+        (previous.get('period_start', null) == null ||
+          (previous.period_start is timestamp && previous.period_start < data.period_start));
+    }
+    function utilityReadingFollowsCurrent(data, readingId) {
+      let lockPath = utilityReadingLockPath(data.room_id, data.utility_type);
+      return exists(lockPath)
+        ? get(lockPath).data.owner_id == request.auth.uid &&
+          get(lockPath).data.property_id == data.property_id &&
+          get(lockPath).data.room_id == data.room_id &&
+          get(lockPath).data.utility_type == data.utility_type &&
+          data.previous_reading_id == get(lockPath).data.current_reading_id &&
+          utilityReadingPreviousMatches(data, data.previous_reading_id, readingId)
+        : data.previous_reading_id == null ||
+          utilityReadingPreviousMatches(data, data.previous_reading_id, readingId);
+    }
+    function validUtilityReadingCreate(readingId) {
+      let data = request.resource.data;
+      let lockPath = utilityReadingLockPath(data.room_id, data.utility_type);
+      let lockAfter = getAfter(lockPath).data;
+      return data.keys().hasOnly(['room_id', 'property_id', 'utility_type', 'unit',
+          'billing_period', 'period_month', 'period_year', 'period_start',
+          'previous_reading', 'current_reading', 'previous_reading_id',
+          'reading_status', 'recorded_at', 'recorded_by', 'confirmed_at',
+          'confirmed_by', 'note']) &&
+        data.keys().hasAll(['room_id', 'property_id', 'utility_type', 'unit',
+          'billing_period', 'period_month', 'period_year', 'period_start',
+          'previous_reading', 'current_reading', 'previous_reading_id',
+          'reading_status', 'recorded_at', 'recorded_by', 'confirmed_at',
+          'confirmed_by', 'note']) &&
+        data.utility_type in ['ELECTRICITY', 'WATER'] &&
+        ((data.utility_type == 'ELECTRICITY' && data.unit == 'kWh') ||
+         (data.utility_type == 'WATER' && data.unit == 'm³')) &&
+        data.previous_reading is int && data.previous_reading >= 0 &&
+        data.current_reading is int && data.current_reading >= data.previous_reading &&
+        data.reading_status == 'CONFIRMED' &&
+        data.recorded_at == request.time && data.confirmed_at == request.time &&
+        data.recorded_by == request.auth.uid && data.confirmed_by == request.auth.uid &&
+        data.note is string && data.note.size() <= 500 &&
+        validUtilityReadingPeriod(data, readingId) &&
+        utilityReadingOwnsRoom(data.room_id, data.property_id) &&
+        utilityReadingFollowsCurrent(data, readingId) &&
+        lockAfter.owner_id == request.auth.uid &&
+        lockAfter.property_id == data.property_id &&
+        lockAfter.room_id == data.room_id &&
+        lockAfter.utility_type == data.utility_type &&
+        lockAfter.current_reading_id == readingId &&
+        lockAfter.updated_at == request.time;
+    }
+    function validUtilityReadingLock(lockId) {
+      let data = request.resource.data;
+      let reading = getAfter(utilityReadingPath(data.current_reading_id)).data;
+      return data.keys().hasOnly(['owner_id', 'property_id', 'room_id',
+          'utility_type', 'current_reading_id', 'updated_at']) &&
+        data.keys().hasAll(['owner_id', 'property_id', 'room_id',
+          'utility_type', 'current_reading_id', 'updated_at']) &&
+        data.owner_id == request.auth.uid &&
+        data.room_id is string && data.room_id.matches('^[^/]+$') &&
+        data.property_id is string && data.property_id.matches('^[^/]+$') &&
+        data.utility_type in ['ELECTRICITY', 'WATER'] &&
+        lockId == data.room_id + '_' + data.utility_type &&
+        data.current_reading_id is string && data.current_reading_id.matches('^[^/]+$') &&
+        data.updated_at == request.time &&
+        utilityReadingOwnsRoom(data.room_id, data.property_id) &&
+        reading.room_id == data.room_id && reading.property_id == data.property_id &&
+        reading.utility_type == data.utility_type &&
+        reading.reading_status == 'CONFIRMED' &&
+        reading.recorded_at == request.time && reading.confirmed_at == request.time;
+    }
+
+    match /UtilityReadings/{readingId} {
+      allow get: if verified() && contractActiveOwner() &&
+        (!exists(utilityReadingPath(readingId)) ||
+          utilityReadingOwnsRoom(resource.data.room_id, resource.data.property_id));
+      allow list: if verified() && contractActiveOwner() &&
+        utilityReadingOwnsRoom(resource.data.room_id, resource.data.property_id);
+      allow create: if verified() && contractActiveOwner() &&
+        validUtilityReadingCreate(readingId);
+      allow update, delete: if false;
+    }
+    match /UtilityReadingAdjustments/{readingId} {
+      function validAdjustment() {
+        let data = request.resource.data;
+        let target = getAfter(utilityReadingPath(readingId)).data;
+        let source = get(utilityReadingPath(data.source_reading_id)).data;
+        let invoiceId = data.room_id + '_' + data.billing_period.split('/')[1] +
+          data.billing_period.split('/')[0];
+        return data.keys().hasOnly(['target_reading_id', 'room_id', 'property_id',
+            'utility_type', 'billing_period', 'source_reading_id',
+            'original_previous_reading', 'adjusted_previous_reading',
+            'current_reading', 'reason', 'created_by', 'created_at']) &&
+          data.keys().hasAll(['target_reading_id', 'room_id', 'property_id',
+            'utility_type', 'billing_period', 'source_reading_id',
+            'original_previous_reading', 'adjusted_previous_reading',
+            'current_reading', 'reason', 'created_by', 'created_at']) &&
+          data.target_reading_id == readingId && data.room_id is string &&
+          data.property_id is string && data.utility_type in ['ELECTRICITY', 'WATER'] &&
+          readingId.matches('^[^/]+$') &&
+          utilityReadingOwnsRoom(data.room_id, data.property_id) &&
+          data.source_reading_id is string && data.source_reading_id.matches('^[^/]+$') &&
+          source.room_id == data.room_id && source.property_id == data.property_id &&
+          source.utility_type == data.utility_type && source.reading_status == 'CONFIRMED' &&
+          source.current_reading == data.original_previous_reading &&
+          target.room_id == data.room_id && target.property_id == data.property_id &&
+          target.utility_type == data.utility_type && target.billing_period == data.billing_period &&
+          target.previous_reading_id == data.source_reading_id &&
+          target.previous_reading == data.adjusted_previous_reading &&
+          target.current_reading == data.current_reading &&
+          data.original_previous_reading is int && data.original_previous_reading >= 0 &&
+          data.adjusted_previous_reading is int && data.adjusted_previous_reading >= 0 &&
+          data.adjusted_previous_reading <= data.current_reading &&
+          data.current_reading is int && data.reason is string &&
+          data.reason.size() > 0 && data.reason.size() <= 500 &&
+          data.created_by == request.auth.uid && data.created_at == request.time &&
+          !exists(invoicePath(invoiceId));
+      }
+      allow get, list: if verified() && contractActiveOwner() &&
+        utilityReadingOwnsRoom(resource.data.room_id, resource.data.property_id);
+      allow create: if verified() && contractActiveOwner() &&
+        !exists(utilityReadingAdjustmentPath(readingId)) && validAdjustment();
+      allow update, delete: if false;
+    }
+    match /UtilityReadingLocks/{lockId} {
+      function lockPath() {
+        return /databases/$(database)/documents/UtilityReadingLocks/$(lockId);
+      }
+      function lockOwner(data) {
+        return utilityReadingOwnsRoom(data.room_id, data.property_id) &&
+          data.owner_id == request.auth.uid &&
+          data.utility_type in ['ELECTRICITY', 'WATER'] &&
+          lockId == data.room_id + '_' + data.utility_type;
+      }
+
+      allow get: if verified() && contractActiveOwner() &&
+        (!exists(lockPath()) || lockOwner(resource.data));
+      allow list: if false;
+      allow create: if verified() && contractActiveOwner() &&
+        !exists(lockPath()) && validUtilityReadingLock(lockId);
+      allow update: if verified() && contractActiveOwner() &&
+        lockOwner(resource.data) && validUtilityReadingLock(lockId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'current_reading_id', 'updated_at']) &&
+        request.resource.data.owner_id == resource.data.owner_id &&
+        request.resource.data.property_id == resource.data.property_id &&
+        request.resource.data.room_id == resource.data.room_id &&
+        request.resource.data.utility_type == resource.data.utility_type &&
+        request.resource.data.current_reading_id != resource.data.current_reading_id &&
+        getAfter(utilityReadingPath(request.resource.data.current_reading_id)).data.previous_reading_id ==
+          resource.data.current_reading_id;
+      allow delete: if false;
+    }
+
+    function invoicePath(invoiceId) {
+      return /databases/$(database)/documents/Invoices/$(invoiceId);
+    }
+    function invoiceDetailPath(detailId) {
+      return /databases/$(database)/documents/InvoiceDetails/$(detailId);
+    }
+    function invoiceReadRoomOwned(roomId) {
+      return roomId is string && roomId.matches('^[^/]+$') &&
+        contractOwnsRoom(roomId);
+    }
+    function ownerCanReadInvoice(data) {
+      return verified() &&
+        data.room_id is string && invoiceReadRoomOwned(data.room_id) &&
+        data.get('owner_id', request.auth.uid) == request.auth.uid;
+    }
+    function ownerCanReadInvoiceChild(data) {
+      let invoiceId = data.get('invoice_id', '');
+      let path = invoicePath(invoiceId);
+      return verified() &&
+        invoiceId is string && invoiceId.matches('^[^/]+$') && exists(path) &&
+        ownerCanReadInvoice(get(path).data);
+    }
+    function tenantCanReadInvoice(invoiceId, data) {
+      let tenantId = data.get('tenant_id', '');
+      let contractId = data.get('contract_id', '');
+      let tenantPath = /databases/$(database)/documents/Tenants/$(tenantId);
+      let contractPath = /databases/$(database)/documents/Contracts/$(contractId);
+      let tenant = get(tenantPath).data;
+      let contract = get(contractPath).data;
+      return tenantAccount() && tenantId is string && tenantId.matches('^[^/]+$') &&
+        tenantId != request.auth.uid && tenantId != currentUserDocumentId() &&
+        contractId is string && contractId.matches('^[^/]+$') &&
+        data.room_id is string && data.room_id.matches('^[^/]+$') &&
+        invoiceId is string && invoiceId.matches('^[^/]+$') &&
+        exists(tenantPath) && exists(contractPath) &&
+        tenant.tenant_id == tenantId && tenant.user_id == currentUserDocumentId() &&
+        tenant.link_status == 'LINKED' && tenant.owner_id == contract.owner_id &&
+        data.get('owner_id', '') == contract.owner_id &&
+        data.tenant_user_id == currentUserDocumentId() &&
+        data.property_id == contract.property_id &&
+        contract.tenant_id == tenantId && contract.representative_tenant_id == tenantId &&
+        contract.room_id == data.room_id &&
+        contract.contract_status in ['ACTIVE', 'ENDED'];
+    }
+    function tenantCanReadInvoiceChild(data) {
+      let invoiceId = data.get('invoice_id', '');
+      let path = invoicePath(invoiceId);
+      let parent = get(path).data;
+      return tenantAccount() && invoiceId is string && invoiceId.matches('^[^/]+$') &&
+        exists(path) && tenantCanReadInvoice(invoiceId, parent) &&
+        data.tenant_user_id == currentUserDocumentId() &&
+        data.get('owner_id', '') == parent.get('owner_id', '') &&
+        data.tenant_id == parent.tenant_id &&
+        data.contract_id == parent.contract_id && data.property_id == parent.property_id &&
+        data.billing_period == parent.billing_period;
+    }
+    function paymentTransactionPath(transactionId) {
+      return /databases/$(database)/documents/PaymentTransactions/$(transactionId);
+    }
+    function ownerInvoicePaymentUpdate(invoiceId) {
+      let paymentId = request.resource.data.get('last_payment_transaction_id', '');
+      let paymentPath = paymentTransactionPath(paymentId);
+      let payment = getAfter(paymentPath).data;
+      let oldPaid = resource.data.get('paid_amount', 0);
+      let oldRemaining = resource.data.get('remaining_amount', resource.data.total_amount - oldPaid);
+      let nextPaid = request.resource.data.get('paid_amount', -1);
+      let nextRemaining = request.resource.data.get('remaining_amount', -1);
+      return verified() && contractActiveOwner() && ownerCanReadInvoice(resource.data) &&
+        paymentId is string && paymentId.matches('^[A-Za-z0-9_-]{1,128}$') &&
+        existsAfter(paymentPath) && !exists(paymentPath) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'paid_amount', 'remaining_amount', 'invoice_status',
+          'last_payment_transaction_id', 'updated_at']) &&
+        resource.data.invoice_status in ['UNPAID', 'PARTIALLY_PAID'] &&
+        resource.data.total_amount is int && oldPaid is int && oldRemaining is int &&
+        oldPaid >= 0 && oldRemaining > 0 && oldPaid + oldRemaining == resource.data.total_amount &&
+        payment.invoice_id == invoiceId && payment.owner_id == request.auth.uid &&
+        payment.confirmed_by == request.auth.uid && payment.amount is int &&
+        payment.amount > 0 && payment.amount <= oldRemaining &&
+        nextPaid == oldPaid + payment.amount &&
+        nextRemaining == oldRemaining - payment.amount &&
+        nextRemaining == resource.data.total_amount - nextPaid &&
+        request.resource.data.invoice_status == (nextRemaining == 0 ? 'PAID' : 'PARTIALLY_PAID') &&
+        request.resource.data.last_payment_transaction_id == paymentId &&
+        request.resource.data.updated_at == request.time &&
+        payment.transaction_status == 'SUCCESS' && payment.payment_method == 'CASH' &&
+        payment.confirmed_at == request.time && payment.created_at == request.time;
+    }
+    function validCashPaymentCreate(transactionId) {
+      let invoiceId = request.resource.data.get('invoice_id', '');
+      let parentPath = invoicePath(invoiceId);
+      let before = get(parentPath).data;
+      let after = getAfter(parentPath).data;
+      let oldPaid = before.get('paid_amount', 0);
+      let oldRemaining = before.get('remaining_amount', before.total_amount - oldPaid);
+      let amount = request.resource.data.amount;
+      return verified() && contractActiveOwner() &&
+        transactionId == request.resource.data.transaction_id &&
+        transactionId.matches('^[A-Za-z0-9_-]{1,128}$') &&
+        request.resource.data.keys().hasOnly([
+          'transaction_id', 'invoice_id', 'contract_id', 'tenant_id',
+          'tenant_user_id', 'owner_id', 'property_id', 'room_id',
+          'billing_period', 'amount', 'payment_method', 'transaction_status',
+          'confirmed_by', 'confirmed_at', 'paid_at', 'created_at', 'note']) &&
+        request.resource.data.keys().hasAll([
+          'transaction_id', 'invoice_id', 'contract_id', 'tenant_id',
+          'tenant_user_id', 'owner_id', 'property_id', 'room_id',
+          'billing_period', 'amount', 'payment_method', 'transaction_status',
+          'confirmed_by', 'confirmed_at', 'paid_at', 'created_at', 'note']) &&
+        exists(parentPath) && ownerCanReadInvoice(before) &&
+        before.invoice_status in ['UNPAID', 'PARTIALLY_PAID'] &&
+        before.total_amount is int && oldPaid is int && oldRemaining is int &&
+        oldPaid >= 0 && oldRemaining > 0 && oldPaid + oldRemaining == before.total_amount &&
+        (before.invoice_status == 'UNPAID'
+          ? oldPaid == 0 && oldRemaining == before.total_amount
+          : before.invoice_status == 'PARTIALLY_PAID') &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.contract_id == before.contract_id &&
+        request.resource.data.tenant_id == before.tenant_id &&
+        request.resource.data.tenant_user_id == before.tenant_user_id &&
+        request.resource.data.property_id == before.property_id &&
+        request.resource.data.room_id == before.room_id &&
+        request.resource.data.billing_period == before.billing_period &&
+        amount is int && amount > 0 && amount <= oldRemaining &&
+        request.resource.data.payment_method == 'CASH' &&
+        request.resource.data.transaction_status == 'SUCCESS' &&
+        request.resource.data.confirmed_by == request.auth.uid &&
+        request.resource.data.confirmed_at == request.time &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.paid_at is timestamp &&
+        request.resource.data.paid_at <= request.time &&
+        request.resource.data.note is string && request.resource.data.note.size() <= 300 &&
+        existsAfter(parentPath) &&
+        after.last_payment_transaction_id == transactionId &&
+        after.paid_amount == oldPaid + amount &&
+        after.remaining_amount == oldRemaining - amount &&
+        after.invoice_status == (after.remaining_amount == 0 ? 'PAID' : 'PARTIALLY_PAID') &&
+        after.total_amount == before.total_amount && after.updated_at == request.time;
+    }
+    function tenantCanListInvoice(data) {
+      return tenantAccount() && data.tenant_user_id == currentUserDocumentId() &&
+        data.tenant_id is string && data.tenant_id.matches('^[^/]+$') &&
+        data.tenant_id != request.auth.uid &&
+        data.tenant_id != currentUserDocumentId();
+    }
+    function tenantCanListInvoiceChild(data) {
+      return tenantAccount() && data.tenant_user_id == currentUserDocumentId();
+    }
+
+    function invoiceDetail(data, index) {
+      return getAfter(invoiceDetailPath(data.detail_ids[index])).data;
+    }
+    function invoiceDetailAmount(data, index) {
+      return data.detail_count > index ? invoiceDetail(data, index).amount : 0;
+    }
+    function invoiceLinesValid(data, invoiceId) {
+      return data.detail_count is int && data.detail_count >= 1 && data.detail_count <= 7 &&
+        data.detail_ids is list && data.detail_ids.size() == data.detail_count &&
+        data.detail_ids[0] == invoiceId + '_0' &&
+        data.detail_ids.toSet().size() == data.detail_count &&
+        data.total_amount == invoiceDetailAmount(data, 0) + invoiceDetailAmount(data, 1) +
+          invoiceDetailAmount(data, 2) + invoiceDetailAmount(data, 3) +
+          invoiceDetailAmount(data, 4) + invoiceDetailAmount(data, 5) +
+          invoiceDetailAmount(data, 6);
+    }
+    function invoiceDetailIdListed(invoice, detailId) {
+      return invoice.detail_ids.hasAny([detailId]);
+    }
+    function invoiceMeterUtilityLineSourceValid(invoice, line) {
+      let reading = get(/databases/$(database)/documents/UtilityReadings/$(line.utility_reading_id)).data;
+      let rate = get(/databases/$(database)/documents/UtilityRates/$(line.utility_rate_id)).data;
+      let readingId = invoice.room_id + '_' + invoice.billing_period.split('/')[1] +
+        invoice.billing_period.split('/')[0] + '_' + line.fee_type;
+      return line.utility_reading_id == readingId &&
+        reading.room_id == invoice.room_id && reading.property_id == invoice.property_id &&
+        reading.billing_period == invoice.billing_period &&
+        reading.utility_type == line.fee_type &&
+        reading.unit == line.unit && rate.unit == line.unit &&
+        line.previous_reading == reading.previous_reading &&
+        line.current_reading == reading.current_reading &&
+        line.quantity == line.current_reading - line.previous_reading &&
+        line.invoice_detail_id == invoice.invoice_id + '_' + line.fee_type &&
+        reading.reading_status == 'CONFIRMED' &&
+        rate.utility_type == line.fee_type &&
+        rate.property_id == invoice.property_id && rate.unit_price == line.unit_price &&
+        ((rate.effective_from <= invoice.period_start &&
+            (rate.effective_to == null || rate.effective_to >= invoice.period_end)) ||
+          (rate.effective_from <= invoice.issued_at &&
+            (rate.effective_to == null || rate.effective_to >= invoice.issued_at) &&
+            rate.effective_from <= invoice.period_end &&
+            (rate.effective_to == null || rate.effective_to >= invoice.period_start))) &&
+        ((line.fee_type == 'ELECTRICITY' &&
+            invoice.electricity_billing_mode == 'BY_KWH' &&
+            line.utility_billing_mode == 'BY_KWH') ||
+          (line.fee_type == 'WATER' &&
+            invoice.water_billing_mode == 'BY_M3' &&
+            line.utility_billing_mode == 'BY_M3'));
+    }
+    function invoiceUtilityServiceType(serviceData) {
+      return (serviceData.service_name.lower().matches('.*điện.*') ||
+          serviceData.service_name.lower().matches('.*electricity.*'))
+        ? 'ELECTRICITY'
+        : (serviceData.service_name.lower().matches('.*nước.*') ||
+          serviceData.service_name.lower().matches('.*water.*'))
+          ? 'WATER' : null;
+    }
+    function invoiceUtilityDirectLineSourceValid(invoice, line) {
+      let contract = get(/databases/$(database)/documents/Contracts/$(invoice.contract_id)).data;
+      let type = line.utility_type;
+      let mode = type == 'ELECTRICITY'
+        ? invoice.electricity_billing_mode : invoice.water_billing_mode;
+      let personMode = mode == 'BY_PERSON';
+      let fixedMode = mode == 'FIXED_PER_ROOM';
+      let personCount = type == 'ELECTRICITY'
+        ? invoice.electricity_person_count : invoice.water_person_count;
+      return type in ['ELECTRICITY', 'WATER'] &&
+        ((type == 'ELECTRICITY' && mode in ['BY_PERSON', 'FIXED_PER_ROOM']) ||
+         (type == 'WATER' && mode in ['BY_PERSON', 'FIXED_PER_ROOM'])) &&
+        line.fee_type == type &&
+        line.utility_billing_mode == mode &&
+        line.utility_price_source == 'OWNER_INVOICE_INPUT' &&
+        line.service_id == null && line.applied_service_id == null &&
+        line.utility_reading_id == null && line.utility_rate_id == null &&
+        line.previous_reading == null && line.current_reading == null &&
+        line.unit_price is int && line.unit_price > 0 &&
+        (personMode
+          ? line.unit == 'người' && line.person_count is int &&
+            line.person_count >= 1 && line.person_count <= 100 &&
+            line.person_count == personCount &&
+            line.person_count == contract.get('occupant_count', line.person_count) &&
+            line.quantity == line.person_count
+          : fixedMode && line.unit == 'tháng' && line.quantity == 1 &&
+            line.person_count == null);
+    }
+    function invoiceUtilityLineSourceValid(invoice, line) {
+      return line.get('utility_price_source', null) == 'OWNER_INVOICE_INPUT'
+        ? invoiceUtilityDirectLineSourceValid(invoice, line)
+        : invoiceMeterUtilityLineSourceValid(invoice, line);
+    }
+    function invoiceCatalogServiceLineSourceValid(invoice, line) {
+      let serviceDoc = get(/databases/$(database)/documents/Services/$(line.service_id)).data;
+      let contract = get(/databases/$(database)/documents/Contracts/$(invoice.contract_id)).data;
+      let utilityType = invoiceUtilityServiceType(serviceDoc);
+      let electricityMode = invoice.electricity_billing_mode;
+      let waterMode = invoice.water_billing_mode;
+      return serviceDoc.owner_id == request.auth.uid &&
+        serviceDoc.service_status == 'ACTIVE' && validService(serviceDoc) &&
+        serviceScopeContains(serviceDoc, invoice.property_id, invoice.room_id) &&
+        serviceOwnsRoom(invoice.room_id, invoice.property_id) &&
+        ((line.applied_service_id == null && serviceDoc.price == line.unit_price) ||
+         (line.applied_service_id is string &&
+          invoiceServiceApplicationSourceValid(invoice, line))) &&
+        (serviceDoc.pricing_type != 'FIXED' || line.quantity == 1) &&
+        line.unit == serviceDoc.unit &&
+        !(serviceDoc.unit.lower() in ['kwh', 'm³', 'm3']) &&
+        (utilityType == null
+          ? line.invoice_detail_id == invoice.invoice_id + '_SERVICE_' + line.service_id
+          : line.invoice_detail_id == invoice.invoice_id + '_' + utilityType) &&
+        (utilityType == null
+          ? line.utility_type == null
+          : line.utility_type == utilityType &&
+            line.utility_billing_mode == (utilityType == 'ELECTRICITY'
+              ? electricityMode : waterMode) &&
+            (((utilityType == 'ELECTRICITY' && electricityMode == 'FIXED_PER_ROOM') ||
+              (utilityType == 'WATER' && waterMode == 'FIXED_PER_ROOM')) &&
+              serviceDoc.pricing_type == 'FIXED' && line.quantity == 1 &&
+              line.person_count == null ||
+             ((utilityType == 'ELECTRICITY' && electricityMode == 'BY_PERSON') ||
+              (utilityType == 'WATER' && waterMode == 'BY_PERSON')) &&
+              serviceDoc.pricing_type == 'PER_USE' &&
+              serviceDoc.unit.lower() in ['người', 'nguoi', 'person', 'people'] &&
+              line.person_count is int && line.person_count >= 1 &&
+              line.person_count <= 100 && line.quantity == line.person_count &&
+              line.person_count == invoice.get(utilityType == 'ELECTRICITY'
+                ? 'electricity_person_count' : 'water_person_count', null) &&
+              line.person_count == contract.get('occupant_count', line.person_count)));
+    }
+    function invoiceServiceLineSourceValid(invoice, line) {
+      return line.get('utility_price_source', null) == 'OWNER_INVOICE_INPUT'
+        ? invoiceUtilityDirectLineSourceValid(invoice, line)
+        : invoiceCatalogServiceLineSourceValid(invoice, line);
+    }
+    function invoiceServiceApplicationSourceValid(invoice, line) {
+      let application = get(/databases/$(database)/documents/AppliedServices/$(line.applied_service_id)).data;
+      return application.service_id == line.service_id &&
+        application.room_id == invoice.room_id &&
+        application.property_id == invoice.property_id &&
+        application.price == line.unit_price &&
+        application.effective_from <= invoice.period_end &&
+        (application.effective_to == null || application.effective_to >= invoice.period_start);
+    }
+    function invoiceRentDays(invoice, contract) {
+      let periodStart = invoice.period_start.date();
+      let periodEnd = invoice.period_end.date();
+      let contractStart = (contract.start_date + duration.value(7, 'h')).date();
+      let contractEnd = (contract.end_date + duration.value(7, 'h')).date();
+      let billStart = contractStart > periodStart ? contractStart : periodStart;
+      let billEnd = contractEnd < periodEnd ? contractEnd : periodEnd;
+      return billEnd.day() - billStart.day() + 1;
+    }
+    function invoiceRentStart(invoice, contract) {
+      let periodStart = invoice.period_start.date();
+      let contractStart = (contract.start_date + duration.value(7, 'h')).date();
+      return contractStart > periodStart ? contractStart : periodStart;
+    }
+    function invoiceRentEnd(invoice, contract) {
+      let periodEnd = invoice.period_end.date();
+      let contractEnd = (contract.end_date + duration.value(7, 'h')).date();
+      return contractEnd < periodEnd ? contractEnd : periodEnd;
+    }
+    function validInvoiceRentSnapshot(invoice, contract) {
+      let rentDays = invoiceRentDays(invoice, contract);
+      return invoice.rent_calculation_method in ['FULL_MONTH', 'ACTUAL_DAYS'] &&
+        invoice.monthly_rent_snapshot == contract.monthly_rent &&
+        invoice.rent_days is int && invoice.rent_days == rentDays &&
+        invoice.rent_period_days is int &&
+        invoice.rent_period_days == invoice.period_end.date().day() &&
+        rentDays > 0 && rentDays <= invoice.rent_period_days &&
+        invoice.rent_start_date is timestamp && invoice.rent_end_date is timestamp &&
+        invoice.rent_start_date.date() == invoiceRentStart(invoice, contract) &&
+        invoice.rent_end_date.date() == invoiceRentEnd(invoice, contract);
+    }
+    function validInvoiceRentLine(invoice, line, detailId) {
+      let contract = get(/databases/$(database)/documents/Contracts/$(invoice.contract_id)).data;
+      let rentDays = invoice.rent_days;
+      let periodDays = invoice.rent_period_days;
+      let proratedNumerator = invoice.monthly_rent_snapshot * rentDays;
+      let rentSnapshotMatches = line.monthly_rent_snapshot == invoice.monthly_rent_snapshot &&
+        line.rent_calculation_method == invoice.rent_calculation_method &&
+        line.rent_days == invoice.rent_days &&
+        line.rent_period_days == invoice.rent_period_days &&
+        line.rent_start_date == invoice.rent_start_date &&
+        line.rent_end_date == invoice.rent_end_date;
+      return detailId == invoice.invoice_id + '_0' && line.quantity == 1 &&
+        validInvoiceRentSnapshot(invoice, contract) && rentSnapshotMatches &&
+        line.unit_price == line.amount &&
+        (invoice.rent_calculation_method == 'FULL_MONTH'
+          ? line.amount == invoice.monthly_rent_snapshot
+          : line.amount * periodDays <= proratedNumerator &&
+            (line.amount + 1) * periodDays > proratedNumerator);
+    }
+    function invoiceUtilityRequired(invoice, invoiceId, utilityType) {
+      let periodParts = invoice.billing_period.split('/');
+      let readingId = invoice.room_id + '_' + periodParts[1] + periodParts[0] + '_' + utilityType;
+      let readingPath = /databases/$(database)/documents/UtilityReadings/$(readingId);
+      let expectedDetailId = invoiceId + '_' + utilityType;
+      let mode = utilityType == 'ELECTRICITY'
+        ? invoice.electricity_billing_mode
+        : invoice.water_billing_mode;
+      let isMetered = utilityType == 'ELECTRICITY'
+        ? mode == 'BY_KWH' : mode == 'BY_M3';
+      return isMetered
+        ? exists(readingPath) && invoiceDetailIdListed(invoice, expectedDetailId)
+        : invoiceDetailIdListed(invoice, expectedDetailId) &&
+          (mode == 'FIXED_PER_ROOM' ||
+            mode == 'BY_PERSON');
+    }
+    function validInvoiceDetail(data, detailId) {
+      let invoice = getAfter(invoicePath(data.invoice_id)).data;
+      return data.invoice_id is string && data.invoice_id.matches('^[^/]+$') &&
+        !exists(invoicePath(data.invoice_id)) &&
+        invoice.invoice_id == data.invoice_id &&
+        invoiceDetailIdListed(invoice, detailId) &&
+        data.invoice_detail_id == detailId &&
+        data.contract_id == invoice.contract_id &&
+        data.owner_id == request.auth.uid && invoice.owner_id == request.auth.uid &&
+        data.tenant_id == invoice.tenant_id &&
+        data.tenant_user_id == invoice.tenant_user_id &&
+        data.property_id == invoice.property_id &&
+        data.billing_period == invoice.billing_period &&
+        data.quantity is int && data.quantity >= 0 && data.unit_price is int &&
+        data.unit_price >= 0 && data.amount is int && data.amount >= 0 &&
+        data.amount == data.quantity * data.unit_price &&
+        (data.fee_type in ['RENT', 'SERVICE'] ||
+          (data.utility_billing_mode is string &&
+            data.utility_type == data.fee_type)) &&
+        (data.fee_type == 'RENT'
+          ? validInvoiceRentLine(invoice, data, detailId)
+          : data.fee_type in ['ELECTRICITY', 'WATER']
+            ? invoiceUtilityLineSourceValid(invoice, data)
+            : data.fee_type == 'SERVICE' && data.service_id is string &&
+              invoiceServiceLineSourceValid(invoice, data));
+    }
+    function validInvoiceParent(data, invoiceId) {
+      let contract = get(/databases/$(database)/documents/Contracts/$(data.contract_id)).data;
+      let tenant = get(/databases/$(database)/documents/Tenants/$(data.tenant_id)).data;
+      let periodParts = data.billing_period.split('/');
+      return invoiceId == data.room_id + '_' + periodParts[1] + periodParts[0] &&
+        !data.keys().hasAny([
+          'paid_amount', 'remaining_amount', 'last_payment_transaction_id']) &&
+        data.invoice_id == invoiceId && data.created_by == request.auth.uid &&
+        data.owner_id == request.auth.uid &&
+        data.total_amount is int && data.total_amount >= 0 &&
+        validInvoiceRentSnapshot(data, contract) &&
+        data.electricity_billing_mode in ['BY_KWH', 'BY_PERSON', 'FIXED_PER_ROOM'] &&
+        data.water_billing_mode in ['BY_M3', 'BY_PERSON', 'FIXED_PER_ROOM'] &&
+        (data.electricity_billing_mode == 'BY_PERSON'
+          ? data.electricity_person_count is int && data.electricity_person_count >= 1 &&
+            data.electricity_person_count <= 100 &&
+            data.electricity_person_count == contract.get('occupant_count', data.electricity_person_count)
+          : data.electricity_person_count == null) &&
+        (data.water_billing_mode == 'BY_PERSON'
+          ? data.water_person_count is int && data.water_person_count >= 1 &&
+            data.water_person_count <= 100 &&
+            data.water_person_count == contract.get('occupant_count', data.water_person_count)
+          : data.water_person_count == null) &&
+        data.created_at == request.time && data.issued_at == request.time &&
+        data.due_date is timestamp && data.due_date >= data.period_end &&
+        data.invoice_status == 'UNPAID' && data.cancellation_reason == null && data.confirmed_by == null &&
+        contract.owner_id == request.auth.uid &&
+        contract.property_id == data.property_id && contract.room_id == data.room_id &&
+        contract.tenant_id == data.tenant_id && contract.representative_tenant_id == data.tenant_id &&
+        contract.monthly_rent == data.monthly_rent_snapshot &&
+        tenant.tenant_id == data.tenant_id && tenant.owner_id == request.auth.uid &&
+        data.tenant_user_id == tenant.user_id &&
+        (contract.start_date + duration.value(7, 'h')).date() <= data.period_end.date() &&
+        (contract.end_date + duration.value(7, 'h')).date() >= data.period_start.date() &&
+        contract.contract_status in ['ACTIVE', 'ENDED'] &&
+        !exists(invoicePath(invoiceId)) &&
+        invoiceLinesValid(data, invoiceId) &&
+        invoiceUtilityRequired(data, invoiceId, 'ELECTRICITY') &&
+        invoiceUtilityRequired(data, invoiceId, 'WATER');
+    }
+    function invoiceIdTargetsOwnedRoom(invoiceId) {
+      let periodSuffix = '_(19|20)[0-9]{2}(0[1-9]|1[0-2])$';
+      return invoiceId is string &&
+        invoiceId.matches('^[^/]+_(19|20)[0-9]{2}(0[1-9]|1[0-2])$') &&
+        invoiceReadRoomOwned(invoiceId.replace(periodSuffix, ''));
+    }
+    function validMaintenanceStatusNotification(data, notificationId) {
+      let requestId = data.get('maintenance_request_id', '');
+      let requestPath = /databases/$(database)/documents/MaintenanceRequests/$(requestId);
+      let previous = get(requestPath).data;
+      let updated = getAfter(requestPath).data;
+      let profilePath = /databases/$(database)/documents/Tenants/$(updated.tenant_id);
+      let profile = get(profilePath).data;
+      let expectedId = requestId + '_MAINTENANCE_' + updated.request_status;
+      return verified() && contractActiveOwner() &&
+        requestId is string && requestId.matches('^[^/]+$') &&
+        notificationId == expectedId && previous.property_id is string &&
+        maintenanceStatusRequestOwned(previous) && existsAfter(requestPath) &&
+        updated.request_id == requestId && updated.request_status in ['PROCESSING', 'COMPLETED', 'REJECTED'] &&
+        profile.owner_id == request.auth.uid && profile.link_status == 'LINKED' &&
+        profile.user_id is string && profile.user_id.size() > 0 &&
+        data.keys().hasOnly(['notification_id', 'notification_type', 'recipient_user_id',
+          'recipient_role', 'owner_id', 'tenant_id', 'maintenance_request_id',
+          'title', 'body', 'is_read', 'read_at', 'created_at']) &&
+        data.keys().hasAll(['notification_id', 'notification_type', 'recipient_user_id',
+          'recipient_role', 'owner_id', 'tenant_id', 'maintenance_request_id',
+          'title', 'body', 'is_read', 'read_at', 'created_at']) &&
+        data.notification_id == notificationId &&
+        data.notification_type == 'MAINTENANCE_STATUS_UPDATED' &&
+        data.recipient_user_id == profile.user_id && data.recipient_role == 'TENANT' &&
+        data.owner_id == request.auth.uid && data.tenant_id == updated.tenant_id &&
+        data.maintenance_request_id == requestId &&
+        data.title == 'Yêu cầu sửa chữa đã cập nhật' &&
+        data.body == (updated.request_status == 'PROCESSING'
+          ? 'Chủ nhà đã tiếp nhận yêu cầu sửa chữa.'
+          : updated.request_status == 'COMPLETED'
+            ? 'Yêu cầu sửa chữa đã hoàn thành.'
+            : 'Chủ nhà đã từ chối yêu cầu sửa chữa.') &&
+        data.is_read == false && data.read_at == null && data.created_at == request.time &&
+        !exists(/databases/$(database)/documents/Notifications/$(notificationId)) &&
+        ((previous.request_status == 'PENDING' && updated.request_status in ['PROCESSING', 'REJECTED']) ||
+          (previous.request_status == 'PROCESSING' && updated.request_status in ['COMPLETED', 'REJECTED']));
+    }
+    function maintenanceStatusRequestOwned(data) {
+      return data.property_id is string &&
+        get(/databases/$(database)/documents/Properties/$(data.property_id)).data.owner_id == request.auth.uid;
+    }
+
+    function validInvoiceNotification(data, notificationId) {
+      let invoiceId = data.get('invoice_id', '');
+      let invoicePath = /databases/$(database)/documents/Invoices/$(invoiceId);
+      let invoice = getAfter(invoicePath).data;
+      let ownerNotice = data.recipient_role == 'OWNER' &&
+        notificationId == invoiceId + '_OWNER' &&
+        data.recipient_user_id == currentUserDocumentId() &&
+        data.title == 'Hóa đơn đã phát hành' &&
+        data.body == 'Đã phát hành hóa đơn kỳ ' + invoice.billing_period + '.';
+      let tenantNotice = data.recipient_role == 'TENANT' &&
+        notificationId == invoiceId + '_TENANT' &&
+        invoice.tenant_user_id is string &&
+        data.recipient_user_id == invoice.tenant_user_id &&
+        data.title == 'Hóa đơn mới' &&
+        data.body == 'Hóa đơn kỳ ' + invoice.billing_period + ' đã được phát hành.';
+      return verified() &&
+        data.keys().hasOnly(['notification_id', 'notification_type',
+          'recipient_user_id', 'recipient_role', 'owner_id', 'tenant_id',
+          'invoice_id', 'billing_period', 'title', 'body', 'is_read', 'read_at',
+          'created_at']) &&
+        data.keys().hasAll(['notification_id', 'notification_type',
+          'recipient_user_id', 'recipient_role', 'owner_id', 'tenant_id',
+          'invoice_id', 'billing_period', 'title', 'body', 'is_read', 'read_at',
+          'created_at']) &&
+        invoiceId is string && invoiceId.matches('^[^/]+$') &&
+        notificationId == data.notification_id &&
+        data.notification_type == 'INVOICE_ISSUED' &&
+        data.owner_id == request.auth.uid && invoice.owner_id == request.auth.uid &&
+        data.tenant_id == invoice.tenant_id &&
+        data.billing_period == invoice.billing_period &&
+        data.is_read == false && data.read_at == null &&
+        data.created_at == request.time && !exists(
+          /databases/$(database)/documents/Notifications/$(notificationId)) &&
+        existsAfter(invoicePath) && invoice.invoice_id == invoiceId &&
+        (ownerNotice || tenantNotice);
+    }
+    function validInvoicePaymentNotification(data, notificationId) {
+      let invoiceId = data.get('invoice_id', '');
+      let paymentId = data.get('payment_transaction_id', '');
+      let paymentPath = paymentTransactionPath(paymentId);
+      let invoice = getAfter(invoicePath(invoiceId)).data;
+      let payment = getAfter(paymentPath).data;
+      return verified() && contractActiveOwner() &&
+        data.keys().hasOnly(['notification_id', 'notification_type',
+          'recipient_user_id', 'recipient_role', 'owner_id', 'tenant_id',
+          'invoice_id', 'payment_transaction_id', 'title', 'body',
+          'is_read', 'read_at', 'created_at']) &&
+        data.keys().hasAll(['notification_id', 'notification_type',
+          'recipient_user_id', 'recipient_role', 'owner_id', 'tenant_id',
+          'invoice_id', 'payment_transaction_id', 'title', 'body',
+          'is_read', 'read_at', 'created_at']) &&
+        invoiceId is string && invoiceId.matches('^[^/]+$') &&
+        paymentId is string && paymentId.matches('^[A-Za-z0-9_-]{1,128}$') &&
+        notificationId == invoiceId + '_PAYMENT_' + paymentId &&
+        existsAfter(paymentPath) && !exists(/databases/$(database)/documents/Notifications/$(notificationId)) &&
+        payment.invoice_id == invoiceId && payment.transaction_id == paymentId &&
+        payment.owner_id == request.auth.uid && payment.confirmed_by == request.auth.uid &&
+        payment.transaction_status == 'SUCCESS' && payment.payment_method == 'CASH' &&
+        invoice.last_payment_transaction_id == paymentId &&
+        data.notification_id == notificationId &&
+        data.notification_type == 'INVOICE_PAYMENT_RECEIVED' &&
+        data.recipient_role == 'TENANT' &&
+        data.recipient_user_id == invoice.tenant_user_id &&
+        data.owner_id == request.auth.uid && data.tenant_id == invoice.tenant_id &&
+        data.title == 'Đã xác nhận thanh toán' &&
+        data.body == 'Chủ nhà đã xác nhận khoản thanh toán tiền mặt.' &&
+        data.is_read == false && data.read_at == null && data.created_at == request.time;
+    }
+    function validMaintenanceOwnerNotification(data, notificationId) {
+      let requestId = data.get('maintenance_request_id', '');
+      let requestPath = /databases/$(database)/documents/MaintenanceRequests/$(requestId);
+      let maintenance = getAfter(requestPath).data;
+      let profilePath = /databases/$(database)/documents/Tenants/$(maintenance.tenant_id);
+      let profile = get(profilePath).data;
+      return tenantAccount() && requestId is string && requestId.matches('^[^/]+$') &&
+        notificationId == requestId + '_MAINTENANCE_OWNER' &&
+        data.keys().hasOnly(['notification_id', 'notification_type', 'recipient_user_id',
+          'recipient_role', 'owner_id', 'tenant_id', 'maintenance_request_id',
+          'title', 'body', 'is_read', 'read_at', 'created_at']) &&
+        data.keys().hasAll(['notification_id', 'notification_type', 'recipient_user_id',
+          'recipient_role', 'owner_id', 'tenant_id', 'maintenance_request_id',
+          'title', 'body', 'is_read', 'read_at', 'created_at']) &&
+        data.notification_id == notificationId &&
+        data.notification_type == 'MAINTENANCE_REQUEST_CREATED' &&
+        data.recipient_user_id == profile.owner_id && data.recipient_role == 'OWNER' &&
+        data.owner_id == profile.owner_id && data.tenant_id == maintenance.tenant_id &&
+        maintenance.request_id == requestId && maintenance.request_status == 'PENDING' &&
+        data.title == 'Yêu cầu sửa chữa mới' &&
+        data.body == 'Người thuê đã gửi một yêu cầu sửa chữa.' &&
+        data.is_read == false && data.read_at == null && data.created_at == request.time &&
+        existsAfter(requestPath) && !exists(/databases/$(database)/documents/Notifications/$(notificationId));
+    }
+    function notificationRecipient(data) {
+      return verified() && data.recipient_user_id == currentUserDocumentId() &&
+        (contractActiveOwner() || tenantAccount());
+    }
+
+    match /Invoices/{invoiceId} {
+      allow get: if verified() && (resource == null
+        ? contractActiveOwner() && invoiceIdTargetsOwnedRoom(invoiceId)
+        : ownerCanReadInvoice(resource.data) ||
+          tenantCanReadInvoice(invoiceId, resource.data));
+      allow list: if ownerCanReadInvoice(resource.data) ||
+        tenantCanListInvoice(resource.data);
+      allow create: if verified() &&
+        validInvoiceParent(request.resource.data, invoiceId);
+      allow update: if ownerInvoicePaymentUpdate(invoiceId);
+      allow delete: if false;
+    }
+    match /Notifications/{notificationId} {
+      allow get: if resource == null
+        ? contractActiveOwner()
+        : notificationRecipient(resource.data);
+      allow list: if notificationRecipient(resource.data);
+      allow create: if
+        (request.resource.data.notification_type == 'INVOICE_ISSUED' &&
+          validInvoiceNotification(request.resource.data, notificationId)) ||
+        (request.resource.data.notification_type == 'INVOICE_PAYMENT_RECEIVED' &&
+          validInvoicePaymentNotification(request.resource.data, notificationId)) ||
+        (request.resource.data.notification_type == 'MAINTENANCE_REQUEST_CREATED' &&
+          validMaintenanceOwnerNotification(request.resource.data, notificationId)) ||
+        (request.resource.data.notification_type == 'MAINTENANCE_STATUS_UPDATED' &&
+          validMaintenanceStatusNotification(request.resource.data, notificationId));
+      allow update: if notificationRecipient(resource.data) &&
+        resource.data.is_read == false &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'is_read', 'read_at']) &&
+        request.resource.data.is_read == true &&
+        request.resource.data.read_at == request.time;
+      allow delete: if false;
+    }
+    match /InvoiceDetails/{invoiceDetailId} {
+      allow get: if ownerCanReadInvoiceChild(resource.data) ||
+        tenantCanReadInvoiceChild(resource.data);
+      allow list: if ownerCanReadInvoiceChild(resource.data) ||
+        tenantCanListInvoiceChild(resource.data);
+      allow create: if verified() && validInvoiceDetail(request.resource.data, invoiceDetailId);
+      allow update, delete: if false;
+    }
+    match /PaymentTransactions/{transactionId} {
+      allow get: if resource == null
+        ? contractActiveOwner()
+        : ownerCanReadInvoiceChild(resource.data) ||
+          tenantCanReadInvoiceChild(resource.data);
+      allow list: if ownerCanReadInvoiceChild(resource.data) ||
+        tenantCanListInvoiceChild(resource.data);
+      allow create: if validCashPaymentCreate(transactionId);
+      allow update, delete: if false;
+    }
+
+  }
+}

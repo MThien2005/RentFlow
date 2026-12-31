@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-
 import 'app/rentflow_app.dart';
 import 'core/network/firebase_environment.dart';
 
@@ -9,6 +8,16 @@ class MyApp extends RentFlowApp {
   const MyApp({
     super.authRepository,
     super.propertyRepositoryBuilder,
+    super.roomRepositoryBuilder,
+    super.ownerMaintenanceRepositoryBuilder,
+    super.contractRepositoryBuilder,
+    super.tenantContractRepository,
+    super.tenantDashboardRepository,
+    super.tenantBillRepository,
+    super.tenantMaintenanceRepository,
+    super.serviceRepositoryBuilder,
+    super.utilityRateRepositoryBuilder,
+    super.ownerDashboardRepository,
     super.restoreSession,
     super.key,
   });

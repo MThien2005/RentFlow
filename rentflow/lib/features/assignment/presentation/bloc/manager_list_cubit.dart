@@ -41,10 +41,7 @@ final class ManagerListLoaded extends ManagerListState {
                 m.fullName.toLowerCase().contains(text) ||
                 m.email.toLowerCase().contains(text) ||
                 m.phone.contains(text) ||
-                directory
-                    .propertyName(m.propertyId)
-                    .toLowerCase()
-                    .contains(text)))
+                directory.propertyNames(m).toLowerCase().contains(text)))
           m,
     ];
   }

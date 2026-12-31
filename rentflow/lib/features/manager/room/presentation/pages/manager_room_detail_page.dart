@@ -96,8 +96,12 @@ class ManagerRoomDetailPage extends StatelessWidget {
             ),
             RenterInfoRow(
               icon: Icons.payments_outlined,
-              label: 'Giá thuê',
-              value: '${formatVnd(room.rentVnd)}đ/tháng',
+              label: occupied ? 'Giá thuê hợp đồng' : 'Giá niêm yết',
+              value: occupied
+                  ? (contract == null
+                        ? 'Chưa xác minh'
+                        : '${formatVnd(contract.monthlyRentVnd ?? room.rentVnd)}đ/tháng')
+                  : '${formatVnd(room.rentVnd)}đ/tháng',
             ),
           ],
         ),
@@ -151,6 +155,84 @@ class ManagerRoomDetailPage extends StatelessWidget {
             ],
           ),
         ],
+        if (access.canForProperty(
+          ManagerPermission.utilityReadings,
+          detail.property.id,
+        )) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Expanded(
+                child: RenterGroupTitle(
+                  icon: Icons.electric_meter_outlined,
+                  title: 'Chỉ số điện nước',
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _recordUtilities(context, detail),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Ghi chỉ số'),
+              ),
+            ],
+          ),
+          if (detail.utilityReadings.isEmpty)
+            RenterInfoGroup(
+              rows: const [
+                RenterInfoRow(
+                  icon: Icons.info_outline_rounded,
+                  label: 'Lịch sử',
+                  value: 'Chưa có chỉ số đã xác nhận',
+                ),
+              ],
+            )
+          else
+            RenterInfoGroup(
+              rows: [
+                for (final reading in detail.utilityReadings.take(6))
+                  RenterInfoRow(
+                    icon: Icons.electric_meter_outlined,
+                    label:
+                        reading.billingPeriod ?? formatDate(reading.recordedAt),
+                    value: [
+                      if (reading.electricityKwh != null)
+                        'Điện ${reading.electricityPreviousReading ?? 0} → ${reading.electricityKwh} kWh',
+                      if (reading.waterM3 != null)
+                        'Nước ${reading.waterPreviousReading ?? 0} → ${reading.waterM3} m³',
+                    ].join(' · '),
+                  ),
+              ],
+            ),
+          if (access.canForProperty(
+            ManagerPermission.utilityReadings,
+            detail.property.id,
+          ))
+            for (final reading in detail.utilityReadings)
+              Wrap(
+                spacing: 4,
+                children: [
+                  if (reading.electricityReadingId != null)
+                    TextButton.icon(
+                      onPressed: () => _deleteUtilityReading(
+                        context,
+                        detail.property.id,
+                        reading.electricityReadingId!,
+                      ),
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: Text('Xóa điện ${reading.billingPeriod ?? ''}'),
+                    ),
+                  if (reading.waterReadingId != null)
+                    TextButton.icon(
+                      onPressed: () => _deleteUtilityReading(
+                        context,
+                        detail.property.id,
+                        reading.waterReadingId!,
+                      ),
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: Text('Xóa nước ${reading.billingPeriod ?? ''}'),
+                    ),
+                ],
+              ),
+        ],
         if (detail.repairRequests.isNotEmpty &&
             access.can(ManagerPermission.maintenance)) ...[
           const SizedBox(height: 16),
@@ -178,4 +260,272 @@ class ManagerRoomDetailPage extends StatelessWidget {
       ],
     );
   }
+
+  Future<void> _deleteUtilityReading(
+    BuildContext context,
+    String propertyId,
+    String readingId,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa chỉ số chưa sử dụng?'),
+        content: const Text(
+          'Backend sẽ từ chối nếu hóa đơn, lịch sử điều chỉnh hoặc kỳ sau đang tham chiếu chỉ số này.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Kiểm tra và xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await context.read<ManagerRoomDetailCubit>().deleteUtilityReading(
+        propertyId: propertyId,
+        readingId: readingId,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã xóa chỉ số chưa sử dụng.')),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể xóa chỉ số: $error')));
+      }
+    }
+  }
+
+  Future<void> _recordUtilities(BuildContext context, RoomDetail detail) async {
+    final latestElectricity = _latestReading(
+      detail.utilityReadings,
+      (reading) => reading.electricityKwh,
+    );
+    final latestWater = _latestReading(
+      detail.utilityReadings,
+      (reading) => reading.waterM3,
+    );
+    final draft = await showDialog<_ManagerUtilityDraft>(
+      context: context,
+      builder: (context) => _ManagerUtilityDialog(
+        previousElectricity: latestElectricity?.electricityKwh,
+        previousWater: latestWater?.waterM3,
+      ),
+    );
+    if (draft == null || !context.mounted) return;
+    try {
+      await context.read<ManagerRoomDetailCubit>().recordUtilityReading(
+        electricityKwh: draft.electricity,
+        waterM3: draft.water,
+        note: draft.note,
+        periodStart: draft.period,
+        initialElectricityPreviousReading: latestElectricity == null
+            ? draft.previousElectricity
+            : null,
+        initialWaterPreviousReading: latestWater == null
+            ? draft.previousWater
+            : null,
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã lưu chỉ số điện nước.')));
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể lưu chỉ số: $error')));
+    }
+  }
+
+  UtilityReadingRecord? _latestReading(
+    List<UtilityReadingRecord> readings,
+    int? Function(UtilityReadingRecord) value,
+  ) {
+    final matches = readings.where((item) => value(item) != null).toList()
+      ..sort(
+        (a, b) => b.effectivePeriodStart.compareTo(a.effectivePeriodStart),
+      );
+    return matches.isEmpty ? null : matches.first;
+  }
+}
+
+class _ManagerUtilityDraft {
+  const _ManagerUtilityDraft({
+    required this.period,
+    required this.electricity,
+    required this.water,
+    required this.note,
+    this.previousElectricity,
+    this.previousWater,
+  });
+  final DateTime period;
+  final int electricity;
+  final int water;
+  final int? previousElectricity;
+  final int? previousWater;
+  final String note;
+}
+
+class _ManagerUtilityDialog extends StatefulWidget {
+  const _ManagerUtilityDialog({this.previousElectricity, this.previousWater});
+  final int? previousElectricity;
+  final int? previousWater;
+  @override
+  State<_ManagerUtilityDialog> createState() => _ManagerUtilityDialogState();
+}
+
+class _ManagerUtilityDialogState extends State<_ManagerUtilityDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _previousElectricity = TextEditingController(
+    text: widget.previousElectricity?.toString() ?? '',
+  );
+  late final _electricity = TextEditingController();
+  late final _previousWater = TextEditingController(
+    text: widget.previousWater?.toString() ?? '',
+  );
+  late final _water = TextEditingController();
+  final _note = TextEditingController();
+  late DateTime _period = DateTime(DateTime.now().year, DateTime.now().month);
+
+  @override
+  void dispose() {
+    _previousElectricity.dispose();
+    _electricity.dispose();
+    _previousWater.dispose();
+    _water.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  String? _validate(
+    String? value,
+    TextEditingController previous,
+    String label,
+  ) {
+    final current = int.tryParse(value?.trim() ?? '');
+    final prior = int.tryParse(previous.text.trim());
+    if (prior == null || prior < 0) {
+      return 'Nhập chỉ số $label kỳ trước hợp lệ.';
+    }
+    if (current == null || current < prior) {
+      return 'Chỉ số $label mới phải lớn hơn hoặc bằng kỳ trước.';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Ghi chỉ số điện nước'),
+    content: Form(
+      key: _formKey,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: Text(
+                'Kỳ ${_period.month.toString().padLeft(2, '0')}/${_period.year}',
+              ),
+              trailing: const Icon(Icons.edit_calendar_outlined),
+              onTap: () async {
+                final result = await showDatePicker(
+                  context: context,
+                  initialDate: _period,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2035),
+                );
+                if (result != null && mounted) {
+                  setState(() => _period = DateTime(result.year, result.month));
+                }
+              },
+            ),
+            _meterFields('Điện (kWh)', _previousElectricity, _electricity),
+            const SizedBox(height: 12),
+            _meterFields('Nước (m³)', _previousWater, _water),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _note,
+              decoration: const InputDecoration(labelText: 'Ghi chú'),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.pop(
+            context,
+            _ManagerUtilityDraft(
+              period: _period,
+              previousElectricity: widget.previousElectricity == null
+                  ? int.parse(_previousElectricity.text)
+                  : null,
+              previousWater: widget.previousWater == null
+                  ? int.parse(_previousWater.text)
+                  : null,
+              electricity: int.parse(_electricity.text),
+              water: int.parse(_water.text),
+              note: _note.text.trim(),
+            ),
+          );
+        },
+        child: const Text('Xác nhận chỉ số'),
+      ),
+    ],
+  );
+
+  Widget _meterFields(
+    String label,
+    TextEditingController previous,
+    TextEditingController current,
+  ) => Column(
+    children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      Row(
+        children: [
+          Expanded(
+            child: TextFormField(
+              controller: previous,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Kỳ trước'),
+              validator: (value) {
+                final parsed = int.tryParse(value?.trim() ?? '');
+                return parsed == null || parsed < 0 ? 'Nhập số không âm' : null;
+              },
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextFormField(
+              controller: current,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Kỳ này'),
+              validator: (value) => _validate(value, previous, label),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }

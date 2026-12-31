@@ -1,12 +1,18 @@
+import 'room_utility_billing_config.dart';
+
 enum RoomStatus { occupied, vacant, maintenance }
 
 enum PropertyStatus { active, inactive }
 
 enum InvoiceStatus { paid, unpaid }
 
+enum InvoiceDocumentType { regular, finalSettlement }
+
 enum InvoiceChargeType { rent, electricity, water, service, other }
 
-enum RepairStatus { open, inProgress, completed, rejected }
+enum RepairStatus { open, inProgress, completed, rejected, cancelled }
+
+enum TenantLinkState { unknown, pending, linked }
 
 T? _firstWhereOrNull<T>(Iterable<T> values, bool Function(T) test) {
   for (final value in values) {
@@ -75,6 +81,9 @@ class RoomRecord {
     required this.photoAsset,
     this.note = '',
     this.tenantId,
+    this.utilityBilling = const RoomUtilityBillingConfig(),
+    this.archived = false,
+    this.activeContractRentVnd,
   });
 
   final String id;
@@ -88,6 +97,21 @@ class RoomRecord {
   final String photoAsset;
   final String note;
   final String? tenantId;
+  final RoomUtilityBillingConfig utilityBilling;
+  final bool archived;
+
+  /// Verified `Contracts.monthly_rent` for the current active tenancy.
+  /// `null` means this inventory has not verified an active contract price.
+  final int? activeContractRentVnd;
+
+  int? get displayedRentVnd =>
+      status == RoomStatus.occupied ? activeContractRentVnd : rentVnd;
+
+  String get displayedRentLabel => status == RoomStatus.occupied
+      ? (activeContractRentVnd == null
+            ? 'Chưa xác minh giá hợp đồng'
+            : 'Giá hợp đồng')
+      : 'Giá niêm yết';
 
   RoomRecord copyWith({
     String? code,
@@ -99,6 +123,8 @@ class RoomRecord {
     RoomStatus? status,
     String? note,
     String? tenantId,
+    RoomUtilityBillingConfig? utilityBilling,
+    int? activeContractRentVnd,
     bool clearTenant = false,
   }) {
     return RoomRecord(
@@ -113,6 +139,13 @@ class RoomRecord {
       photoAsset: photoAsset,
       note: note ?? this.note,
       tenantId: clearTenant ? null : tenantId ?? this.tenantId,
+      utilityBilling: utilityBilling ?? this.utilityBilling,
+      archived: archived,
+      activeContractRentVnd:
+          activeContractRentVnd ??
+          (status != null && status != this.status
+              ? null
+              : this.activeContractRentVnd),
     );
   }
 }
@@ -123,12 +156,18 @@ class TenantRecord {
     required this.fullName,
     required this.phone,
     required this.roomId,
+    this.email,
+    this.linkState = TenantLinkState.unknown,
+    this.userDocumentId,
   });
 
   final String id;
   final String fullName;
   final String phone;
   final String roomId;
+  final String? email;
+  final TenantLinkState linkState;
+  final String? userDocumentId;
 }
 
 class ContractRecord {
@@ -139,6 +178,8 @@ class ContractRecord {
     required this.startDate,
     required this.endDate,
     required this.depositVnd,
+    this.monthlyRentVnd,
+    this.occupantCount,
   });
 
   final String id;
@@ -147,6 +188,8 @@ class ContractRecord {
   final DateTime startDate;
   final DateTime endDate;
   final int depositVnd;
+  final int? monthlyRentVnd;
+  final int? occupantCount;
 
   int get daysRemaining => endDate.difference(DateTime.now()).inDays;
 }
@@ -162,6 +205,7 @@ class InvoiceRecord {
     required this.status,
     this.paidAt,
     this.charges = const [],
+    this.invoiceType = InvoiceDocumentType.regular,
   });
 
   final String id;
@@ -173,6 +217,7 @@ class InvoiceRecord {
   final InvoiceStatus status;
   final DateTime? paidAt;
   final List<InvoiceChargeRecord> charges;
+  final InvoiceDocumentType invoiceType;
 
   InvoiceRecord markPaid(DateTime at) => InvoiceRecord(
     id: id,
@@ -184,6 +229,7 @@ class InvoiceRecord {
     status: InvoiceStatus.paid,
     paidAt: at,
     charges: charges,
+    invoiceType: invoiceType,
   );
 }
 
@@ -196,6 +242,7 @@ class InvoiceChargeRecord {
     required this.amount,
     this.serviceId,
     this.utilityReadingId,
+    this.manualChargeKind,
   });
 
   final InvoiceChargeType type;
@@ -205,6 +252,9 @@ class InvoiceChargeRecord {
   final int amount;
   final String? serviceId;
   final String? utilityReadingId;
+
+  /// SURCHARGE or DISCOUNT for a one-invoice snapshot; null for legacy lines.
+  final String? manualChargeKind;
 }
 
 class UtilityReadingRecord {
@@ -212,17 +262,53 @@ class UtilityReadingRecord {
     required this.id,
     required this.roomId,
     required this.recordedAt,
-    required this.electricityKwh,
-    required this.waterM3,
-    required this.note,
+    this.electricityKwh,
+    this.waterM3,
+    this.note = '',
+    this.propertyId,
+    this.billingPeriod,
+    this.periodStart,
+    this.electricityPreviousReading,
+    this.waterPreviousReading,
+    this.electricityReadingId,
+    this.waterReadingId,
+    this.electricityPreviousReadingId,
+    this.waterPreviousReadingId,
+    this.recordedBy,
+    this.electricityConfirmed = true,
+    this.waterConfirmed = true,
   });
 
   final String id;
   final String roomId;
   final DateTime recordedAt;
-  final int electricityKwh;
-  final int waterM3;
+  final int? electricityKwh;
+  final int? waterM3;
   final String note;
+  final String? propertyId;
+  final String? billingPeriod;
+  final DateTime? periodStart;
+  final int? electricityPreviousReading;
+  final int? waterPreviousReading;
+  final String? electricityReadingId;
+  final String? waterReadingId;
+  final String? electricityPreviousReadingId;
+  final String? waterPreviousReadingId;
+  final String? recordedBy;
+  final bool electricityConfirmed;
+  final bool waterConfirmed;
+
+  DateTime get effectivePeriodStart =>
+      periodStart ?? DateTime(recordedAt.year, recordedAt.month);
+
+  int? get electricityConsumption =>
+      electricityPreviousReading == null || electricityKwh == null
+      ? null
+      : electricityKwh! - electricityPreviousReading!;
+
+  int? get waterConsumption => waterPreviousReading == null || waterM3 == null
+      ? null
+      : waterM3! - waterPreviousReading!;
 }
 
 class RepairRequestRecord {
@@ -283,7 +369,7 @@ class RoomInventory {
   final bool businessDataAvailable;
 
   RoomStatistics statisticsFor(Iterable<RoomRecord> selectedRooms) {
-    final rooms = selectedRooms.toList();
+    final rooms = selectedRooms.where((room) => !room.archived).toList();
     final roomIds = rooms.map((room) => room.id).toSet();
     return RoomStatistics(
       totalRooms: rooms.length,
@@ -345,6 +431,8 @@ class RoomInventory {
       repairRequests: repairRequests
           .where((item) => item.roomId == room.id)
           .toList(),
+      businessDataAvailable: businessDataAvailable,
+      utilityReadingsAvailable: businessDataAvailable,
     );
   }
 }
@@ -374,6 +462,10 @@ class RoomDetail {
     required this.invoices,
     required this.utilityReadings,
     required this.repairRequests,
+    this.businessDataAvailable = true,
+    this.utilityReadingsAvailable = false,
+    this.tenancyDataAvailable = false,
+    this.tenancyInconsistent = false,
   });
 
   final RoomRecord room;
@@ -383,4 +475,102 @@ class RoomDetail {
   final List<InvoiceRecord> invoices;
   final List<UtilityReadingRecord> utilityReadings;
   final List<RepairRequestRecord> repairRequests;
+  final bool businessDataAvailable;
+  final bool utilityReadingsAvailable;
+  final bool tenancyDataAvailable;
+  final bool tenancyInconsistent;
+
+  bool get canCreateTenancy =>
+      !room.archived &&
+      room.status == RoomStatus.vacant &&
+      !tenancyInconsistent &&
+      contract == null;
+
+  String? get invoiceEligibilityReason {
+    if (property.status != PropertyStatus.active) {
+      return 'Nhà trọ đã được lưu trữ hoặc ngừng hoạt động.';
+    }
+    if (room.archived) return 'Phòng đã được lưu trữ.';
+    if (room.status == RoomStatus.vacant) {
+      return 'Phòng chưa có hợp đồng thuê hợp lệ.';
+    }
+    if (room.status == RoomStatus.maintenance) {
+      return 'Phòng đang bảo trì; không thể tạo hóa đơn định kỳ.';
+    }
+    if (tenancyInconsistent) {
+      return 'Thông tin phòng và hợp đồng chưa khớp; cần kiểm tra trước khi lập hóa đơn.';
+    }
+    if (!businessDataAvailable && !tenancyDataAvailable) {
+      return 'Chưa tải được dữ liệu hợp đồng của phòng.';
+    }
+    final currentContract = contract;
+    if (currentContract == null) return 'Phòng chưa có hợp đồng hợp lệ.';
+    if (currentContract.tenantId.trim().isEmpty) {
+      return 'Hợp đồng chưa gắn hồ sơ người thuê; không thể tạo hóa đơn.';
+    }
+    final currentTenant = tenant;
+    if (currentTenant == null) {
+      return 'Phòng chưa có hồ sơ người thuê; không thể tạo hóa đơn.';
+    }
+    if (currentTenant.id != currentContract.tenantId ||
+        currentTenant.roomId != room.id ||
+        (room.tenantId != null && room.tenantId != currentContract.tenantId)) {
+      return 'Hồ sơ người thuê không khớp hợp đồng của phòng; cần kiểm tra trước khi tạo hóa đơn.';
+    }
+    if (currentContract.monthlyRentVnd == null ||
+        currentContract.monthlyRentVnd! < 0) {
+      return 'Hợp đồng thiếu đơn giá thuê hợp lệ.';
+    }
+    final now = DateTime.now();
+    final periodStart = DateTime(now.year, now.month);
+    final periodEnd = DateTime(now.year, now.month + 1, 0);
+    if (currentContract.endDate.isBefore(periodStart) ||
+        currentContract.startDate.isAfter(periodEnd)) {
+      return 'Hợp đồng không có ngày hiệu lực trong kỳ hiện tại.';
+    }
+    final periodLabel = '${now.month.toString().padLeft(2, '0')}/${now.year}';
+    if (invoices.any(
+      (invoice) =>
+          invoice.billingPeriod == periodLabel &&
+          invoice.contractId == currentContract.id,
+    )) {
+      return 'Hợp đồng này đã có hóa đơn trong kỳ hiện tại.';
+    }
+    return null;
+  }
+
+  bool get canCreateInvoice => invoiceEligibilityReason == null;
+
+  RoomDetail withTenancy({
+    TenantRecord? tenant,
+    ContractRecord? contract,
+    bool inconsistent = false,
+  }) => RoomDetail(
+    room: room,
+    property: property,
+    tenant: tenant,
+    contract: contract,
+    invoices: invoices,
+    utilityReadings: utilityReadings,
+    repairRequests: repairRequests,
+    businessDataAvailable: businessDataAvailable,
+    utilityReadingsAvailable: utilityReadingsAvailable,
+    tenancyDataAvailable: true,
+    tenancyInconsistent: inconsistent,
+  );
+
+  RoomDetail withUtilityReadings(List<UtilityReadingRecord> readings) =>
+      RoomDetail(
+        room: room,
+        property: property,
+        tenant: tenant,
+        contract: contract,
+        invoices: invoices,
+        utilityReadings: List.unmodifiable(readings),
+        repairRequests: repairRequests,
+        businessDataAvailable: businessDataAvailable,
+        utilityReadingsAvailable: true,
+        tenancyDataAvailable: tenancyDataAvailable,
+        tenancyInconsistent: tenancyInconsistent,
+      );
 }

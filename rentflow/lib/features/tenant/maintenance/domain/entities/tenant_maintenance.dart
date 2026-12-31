@@ -12,7 +12,7 @@ class TenantMaintenanceRoom {
   const TenantMaintenanceRoom({
     required this.id,
     required this.code,
-    required this.propertyName,
+    this.propertyName = '',
   });
 
   final String id;
@@ -27,6 +27,7 @@ class MaintenanceRequestDraft {
     required this.issueType,
     required this.description,
     required this.imagePaths,
+    this.requestId,
   });
 
   static const maxDescriptionLength = 500;
@@ -37,9 +38,12 @@ class MaintenanceRequestDraft {
   final MaintenanceIssueType issueType;
   final String description;
   final List<String> imagePaths;
+  /// Stable across retries from this form, so a committed request is not
+  /// duplicated when the client loses the commit response.
+  final String? requestId;
 }
 
-enum MaintenanceStatus { pending, processing, completed, rejected }
+enum MaintenanceStatus { pending, processing, completed, rejected, cancelled }
 
 class TenantMaintenanceRequest {
   const TenantMaintenanceRequest({
@@ -57,6 +61,7 @@ class TenantMaintenanceRequest {
     this.acknowledgedAt,
     this.completedAt,
     this.imagePaths = const [],
+    this.resolutionNote,
   });
 
   final String id;
@@ -73,11 +78,14 @@ class TenantMaintenanceRequest {
   final DateTime? acknowledgedAt;
   final DateTime? completedAt;
   final List<String> imagePaths;
+  final String? resolutionNote;
 
   /// Pending and processing requests are both still being handled.
   bool get inProgress =>
       status == MaintenanceStatus.pending ||
       status == MaintenanceStatus.processing;
+
+  bool get canCancel => status == MaintenanceStatus.pending;
 }
 
 class MaintenanceSubmissionException implements Exception {

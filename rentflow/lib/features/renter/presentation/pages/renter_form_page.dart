@@ -26,7 +26,7 @@ class _RenterFormPageState extends State<RenterFormPage> {
   final _hometown = TextEditingController();
   final _deposit = TextEditingController();
   DateTime? _birthDate;
-  RenterGender _gender = RenterGender.male;
+  RenterGender? _gender;
   String? _roomId;
   bool _birthDateError = false;
   bool _prefilled = false;
@@ -81,7 +81,7 @@ class _RenterFormPageState extends State<RenterFormPage> {
         fullName: _name.text,
         phone: _phone.text,
         email: _email.text,
-        birthDate: _birthDate!,
+        birthDate: _birthDate,
         gender: _gender,
         nationalId: _nationalId.text,
         hometown: _hometown.text,

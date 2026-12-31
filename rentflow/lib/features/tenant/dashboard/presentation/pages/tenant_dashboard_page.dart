@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -5,9 +6,11 @@ import '../../../../../app/router/app_routes.dart';
 import '../../../../auth/presentation/bloc/auth_cubit.dart';
 import '../../domain/entities/tenant_dashboard.dart';
 import '../bloc/tenant_dashboard_cubit.dart';
+import 'tenant_notifications_page.dart';
 import '../widgets/tenant_bottom_nav.dart';
 import '../widgets/tenant_dashboard_cards.dart';
 import '../widgets/tenant_dashboard_header.dart';
+import '../../../../notifications/domain/repositories/notification_repository.dart';
 
 class TenantDashboardPage extends StatelessWidget {
   const TenantDashboardPage({super.key});
@@ -19,6 +22,26 @@ class TenantDashboardPage extends StatelessWidget {
 
   void _openContract(BuildContext context) =>
       Navigator.of(context).pushNamed(AppRoutes.tenantContract);
+
+  void _openBills(BuildContext context) =>
+      Navigator.of(context).pushNamed(AppRoutes.tenantBills);
+
+  void _openNotifications(BuildContext context) {
+    final route = Theme.of(context).platform == TargetPlatform.iOS
+        ? CupertinoPageRoute<void>(
+            builder: (_) => const TenantNotificationsPage(),
+          )
+        : MaterialPageRoute<void>(
+            builder: (_) => const TenantNotificationsPage(),
+          );
+    Navigator.of(context).push(route);
+  }
+
+  Future<void> _openLink(BuildContext context, String userId) async {
+    final cubit = context.read<TenantDashboardCubit>();
+    await Navigator.of(context).pushNamed(AppRoutes.tenantLink);
+    if (context.mounted) await cubit.load(userId);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,11 +85,85 @@ class TenantDashboardPage extends StatelessWidget {
                 ),
               ),
             ),
-            TenantDashboardLoaded(:final dashboard) => _content(
-              context,
-              user.displayName,
-              dashboard,
+            TenantDashboardUnlinked() => SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.home_work_outlined, size: 52),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Chào ${user.displayName}',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Tài khoản của bạn chưa có hồ sơ thuê được liên kết.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: () => _openLink(context, user.id),
+                        icon: const Icon(Icons.link_rounded),
+                        label: const Text('Nhập mã liên kết'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
+            TenantDashboardLinked() => SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.home_work_outlined, size: 52),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Chào ${user.displayName}',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Bạn hiện không có hợp đồng thuê đang hiệu lực.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Liên kết hợp đồng mới để tiếp tục sử dụng dịch vụ RentFlow.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => _openLink(context, user.id),
+                          icon: const Icon(Icons.link_rounded),
+                          label: const Text('Liên kết hợp đồng mới'),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _openContract(context),
+                          icon: const Icon(Icons.history_rounded),
+                          label: const Text('Xem lịch sử hợp đồng'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            TenantDashboardLoaded(:final dashboard, :final dashboards) =>
+              _content(context, user.displayName, dashboard, dashboards),
           },
         ),
       ),
@@ -78,6 +175,7 @@ class TenantDashboardPage extends StatelessWidget {
     BuildContext context,
     String name,
     TenantDashboard dashboard,
+    List<TenantDashboard> dashboards,
   ) {
     final theme = Theme.of(context);
     return SingleChildScrollView(
@@ -88,11 +186,17 @@ class TenantDashboardPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TenantDashboardHeader(
-                name: name,
-                unreadNotifications: dashboard.unreadNotifications,
-                onNotifications: () => _unavailable(context, 'Thông báo'),
-                onAccount: () => _account(context),
+              StreamBuilder<int>(
+                stream: context
+                    .read<NotificationRepository>()
+                    .watchUnreadCount(),
+                builder: (context, notificationSnapshot) =>
+                    TenantDashboardHeader(
+                      name: name,
+                      unreadNotifications: notificationSnapshot.data ?? 0,
+                      onNotifications: () => _openNotifications(context),
+                      onAccount: () => _account(context),
+                    ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -117,17 +221,76 @@ class TenantDashboardPage extends StatelessWidget {
                             context,
                             Icons.receipt_long_outlined,
                             'Hóa đơn',
+                            onTap: () => _openBills(context),
                           ),
                           _shortcut(context, Icons.build_outlined, 'Yêu cầu'),
                           _shortcut(
                             context,
                             Icons.notifications_none_rounded,
                             'Thông báo',
+                            onTap: () => _openNotifications(context),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
+                    if (dashboards.length > 1) ...[
+                      TenantPanel(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.swap_horiz_rounded,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  key: const ValueKey(
+                                    'tenant-active-contract-selector',
+                                  ),
+                                  isExpanded: true,
+                                  value: dashboard.contract.id,
+                                  selectedItemBuilder: (context) => dashboards
+                                      .map(
+                                        (item) => Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            '${item.property.name ?? 'Nhà trọ'} · Phòng ${item.room.number ?? item.room.id}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleSmall,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  items: dashboards
+                                      .map(
+                                        (item) => DropdownMenuItem<String>(
+                                          value: item.contract.id,
+                                          child: Text(
+                                            '${item.property.name ?? 'Nhà trọ'} · Phòng ${item.room.number ?? item.room.id}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (contractId) {
+                                    if (contractId != null) {
+                                      context
+                                          .read<TenantDashboardCubit>()
+                                          .selectContract(contractId);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     TenantRoomCard(
                       dashboard: dashboard,
                       onTap: () => _unavailable(context, 'Chi tiết phòng'),
@@ -180,13 +343,16 @@ class TenantDashboardPage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    Text(
-                      'Dữ liệu minh họa cho tài khoản demo',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    if (dashboard.isDemoData) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'Dữ liệu minh họa cho tài khoản demo',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -202,13 +368,17 @@ class TenantDashboardPage extends StatelessWidget {
     IconData icon,
     String title, {
     bool selected = false,
+    VoidCallback? onTap,
   }) {
     final theme = Theme.of(context);
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () =>
-            selected ? _openContract(context) : _unavailable(context, title),
+        onTap:
+            onTap ??
+            (selected
+                ? () => _openContract(context)
+                : () => _unavailable(context, title)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           child: Column(

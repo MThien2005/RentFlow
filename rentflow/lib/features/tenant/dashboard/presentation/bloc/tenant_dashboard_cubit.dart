@@ -12,8 +12,24 @@ class TenantDashboardLoading extends TenantDashboardState {
 }
 
 class TenantDashboardLoaded extends TenantDashboardState {
-  const TenantDashboardLoaded(this.dashboard);
-  final TenantDashboard dashboard;
+  const TenantDashboardLoaded(this.dashboards, {this.selectedContractId})
+    : assert(dashboards.length > 0);
+
+  final List<TenantDashboard> dashboards;
+  final String? selectedContractId;
+
+  TenantDashboard get dashboard => dashboards.firstWhere(
+    (item) => item.contract.id == selectedContractId,
+    orElse: () => dashboards.first,
+  );
+}
+
+class TenantDashboardUnlinked extends TenantDashboardState {
+  const TenantDashboardUnlinked();
+}
+
+class TenantDashboardLinked extends TenantDashboardState {
+  const TenantDashboardLinked();
 }
 
 class TenantDashboardFailure extends TenantDashboardState {
@@ -28,11 +44,35 @@ class TenantDashboardCubit extends Cubit<TenantDashboardState> {
   Future<void> load(String tenantId) async {
     emit(const TenantDashboardLoading());
     try {
-      final dashboard = await _repository.getDashboard(tenantId);
-      if (!isClosed) emit(TenantDashboardLoaded(dashboard));
+      final dashboards = await _repository.getDashboards(tenantId);
+      if (!isClosed) {
+        if (dashboards.isNotEmpty) {
+          emit(TenantDashboardLoaded(dashboards));
+        } else {
+          final linked = await _repository.hasLinkedProfile(tenantId);
+          if (!isClosed) {
+            emit(
+              linked
+                  ? const TenantDashboardLinked()
+                  : const TenantDashboardUnlinked(),
+            );
+          }
+        }
+      }
     } catch (error, stackTrace) {
       addError(error, stackTrace);
       if (!isClosed) emit(const TenantDashboardFailure());
     }
+  }
+
+  void selectContract(String contractId) {
+    final current = state;
+    if (current is! TenantDashboardLoaded ||
+        !current.dashboards.any((item) => item.contract.id == contractId)) {
+      return;
+    }
+    emit(
+      TenantDashboardLoaded(current.dashboards, selectedContractId: contractId),
+    );
   }
 }

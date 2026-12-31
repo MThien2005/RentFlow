@@ -123,8 +123,10 @@ class ManagerRoomDetailCubit extends Cubit<ManagerRoomDetailState> {
     : super(const ManagerRoomDetailLoading());
 
   final ManagerRoomRepository _repository;
+  String? _roomId;
 
   Future<void> load(String roomId) async {
+    _roomId = roomId;
     try {
       final detail = await _repository.getRoomDetail(roomId);
       emit(
@@ -135,5 +137,40 @@ class ManagerRoomDetailCubit extends Cubit<ManagerRoomDetailState> {
     } catch (error) {
       emit(ManagerRoomDetailFailure('Không thể tải chi tiết phòng: $error'));
     }
+  }
+
+  Future<void> recordUtilityReading({
+    required int electricityKwh,
+    required int waterM3,
+    required String note,
+    required DateTime periodStart,
+    int? initialElectricityPreviousReading,
+    int? initialWaterPreviousReading,
+  }) async {
+    final roomId = _roomId;
+    if (roomId == null) throw StateError('Không tìm thấy phòng.');
+    await _repository.recordUtilityReading(
+      roomId: roomId,
+      electricityKwh: electricityKwh,
+      waterM3: waterM3,
+      note: note,
+      periodStart: periodStart,
+      initialElectricityPreviousReading: initialElectricityPreviousReading,
+      initialWaterPreviousReading: initialWaterPreviousReading,
+    );
+    if (!isClosed) await load(roomId);
+  }
+
+  Future<void> deleteUtilityReading({
+    required String propertyId,
+    required String readingId,
+  }) async {
+    final roomId = _roomId;
+    if (roomId == null) throw StateError('Không tìm thấy phòng.');
+    await _repository.deleteUtilityReading(
+      propertyId: propertyId,
+      readingId: readingId,
+    );
+    if (!isClosed) await load(roomId);
   }
 }

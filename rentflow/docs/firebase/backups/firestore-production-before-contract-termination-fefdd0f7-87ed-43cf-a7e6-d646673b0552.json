@@ -1,0 +1,8 @@
+{
+  "project": "rentflow-2026",
+  "release": "projects/rentflow-2026/releases/cloud.firestore",
+  "rulesetId": "fefdd0f7-87ed-43cf-a7e6-d646673b0552",
+  "sha256": "ac667521b51522b652a0890198cca3698080e800f19a50926e02254b048c9df8",
+  "source": "Firebase Rules API read during contract termination implementation",
+  "backupFile": "docs/firebase/backups/firestore-production-before-contract-termination-fefdd0f7-87ed-43cf-a7e6-d646673b0552.rules"
+}

@@ -1,0 +1,35 @@
+{
+  "format": "rentflow-seed-orphan-notification-backup-v1",
+  "project": "rentflow-2026",
+  "createdAt": "2026-12-25T06:38:47.776Z",
+  "documents": [
+    {
+      "path": "Notifications/SEED_NOTIFICATION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+      "data": {
+        "notification_id": "SEED_NOTIFICATION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+        "created_by": "iwnurFb4LKYTXyjbYiNqvgie9hs2",
+        "title": "Hóa đơn tháng 11/2026",
+        "content": "Hóa đơn tiền phòng tháng 11 đã được tạo.",
+        "notification_type": "INVOICE",
+        "related_entity_type": "INVOICE",
+        "related_entity_id": "SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+        "property_id": null,
+        "room_id": "zgEWzY4Kj4S4R6zgQrfZ",
+        "created_at": {
+          "$type": "Timestamp",
+          "seconds": 1794931759,
+          "nanoseconds": 117000000
+        }
+      }
+    },
+    {
+      "path": "NotificationRecipients/SEED_NOTIFICATION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001__qqBqOFL67lQDMM24hUNCjYxkqB42",
+      "data": {
+        "notification_id": "SEED_NOTIFICATION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+        "user_id": "qqBqOFL67lQDMM24hUNCjYxkqB42",
+        "delivery_status": "SENT",
+        "read_at": null
+      }
+    }
+  ]
+}

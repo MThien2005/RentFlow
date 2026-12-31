@@ -107,6 +107,7 @@ class ManagerFormCubit extends Cubit<ManagerFormState> {
           email: m.email,
           phone: m.phone,
           propertyId: m.propertyId,
+          propertyIds: m.assignedPropertyIds,
           permissions: Set.of(m.permissions),
         );
       }
@@ -133,6 +134,8 @@ class ManagerFormCubit extends Cubit<ManagerFormState> {
 
   void goTo(ManagerFormStep step) =>
       emit(state.copyWith(step: step, clearError: true));
+
+  void showError(String message) => emit(state.copyWith(error: message));
 
   Future<void> submit() async {
     if (state.submitting) return;

@@ -25,6 +25,13 @@ class UpdateOwnerRepairStatus {
 
   final OwnerMaintenanceRepository _repository;
 
-  Future<void> call(String requestId, RepairStatus status) =>
-      _repository.updateStatus(requestId, status);
+  Future<void> call(
+    String requestId,
+    RepairStatus status, {
+    String resolutionNote = '',
+  }) => _repository.updateStatus(
+    requestId,
+    status,
+    resolutionNote: resolutionNote,
+  );
 }

@@ -20,10 +20,6 @@ void showTenantAccountSheet(BuildContext context) {
         onTap: () async {
           Navigator.pop(sheetContext);
           await context.read<AuthCubit>().signOut();
-          if (!context.mounted) return;
-          Navigator.of(
-            context,
-          ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
         },
       ),
     ),

@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-invoice-period-overlap-7036fbb0-9f04-4706-ae73-887872603bbc.rules"
+  }
+}

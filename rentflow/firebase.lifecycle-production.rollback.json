@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/rentflow-2026-5698fbea-3690-44bc-9673-8af57077fa49-20261229T203125Z.rules"
+  }
+}

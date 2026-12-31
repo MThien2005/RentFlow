@@ -33,66 +33,74 @@ void main() {
     );
   });
 
-  test(
-    'only explicitly selected services become invoice charge lines',
-    () async {
-      final inventory = await rooms.getInventory();
-      final room = inventory.rooms.singleWhere((item) => item.code == 'A101');
-      final catalog = await invoices.getCatalog(propertyId: room.propertyId);
+  test('only explicitly selected services become invoice charge lines', () async {
+    final inventory = await rooms.getInventory();
+    final room = inventory.rooms.singleWhere((item) => item.code == 'A101');
+    final catalog = await invoices.getCatalog(propertyId: room.propertyId);
+    final firstPeriod = DateTime.now().add(const Duration(days: 45));
+    final secondPeriod = DateTime(firstPeriod.year, firstPeriod.month + 1);
 
-      expect(catalog.rooms.any((detail) => detail.room.id == room.id), isTrue);
-      expect(
-        catalog.services.map((service) => service.id),
-        contains('service-electricity'),
-      );
+    expect(catalog.rooms.any((detail) => detail.room.id == room.id), isTrue);
+    expect(
+      catalog.services.map((service) => service.id),
+      contains('service-electricity'),
+    );
 
-      final rentOnly = await invoices.createInvoice(
-        InvoiceCreationRequest(
-          roomId: room.id,
-          billingPeriod: '11/2099',
-          dueDate: DateTime(2099, 12, 5),
-          serviceQuantities: const {},
-        ),
-      );
-      expect(rentOnly.charges, hasLength(1));
-      expect(rentOnly.charges.single.type, InvoiceChargeType.rent);
-      expect(rentOnly.amountVnd, room.rentVnd);
+    final rentOnly = await invoices.createInvoice(
+      InvoiceCreationRequest(
+        roomId: room.id,
+        billingPeriod:
+            '${firstPeriod.month.toString().padLeft(2, '0')}/${firstPeriod.year}',
+        dueDate: DateTime(firstPeriod.year, firstPeriod.month + 1, 5),
+        serviceQuantities: const {},
+        rentCalculationMethod: RentCalculationMethod.fullMonth,
+      ),
+    );
+    expect(rentOnly.charges, hasLength(1));
+    expect(rentOnly.charges.single.type, InvoiceChargeType.rent);
+    expect(rentOnly.amountVnd, room.rentVnd);
 
-      final withElectricity = await invoices.createInvoice(
-        InvoiceCreationRequest(
-          roomId: room.id,
-          billingPeriod: '12/2099',
-          dueDate: DateTime(2100, 1, 5),
-          serviceQuantities: const {'service-electricity': 12},
-        ),
-      );
-      expect(withElectricity.charges, hasLength(2));
-      expect(withElectricity.charges.last.type, InvoiceChargeType.electricity);
-      expect(withElectricity.charges.last.quantity, 12);
-      expect(withElectricity.charges.last.unitPrice, 3500);
-      expect(withElectricity.charges.last.amount, 42000);
-      expect(withElectricity.charges.last.serviceId, 'service-electricity');
-      expect(withElectricity.amountVnd, room.rentVnd + 42000);
-    },
-  );
+    final withElectricity = await invoices.createInvoice(
+      InvoiceCreationRequest(
+        roomId: room.id,
+        billingPeriod:
+            '${secondPeriod.month.toString().padLeft(2, '0')}/${secondPeriod.year}',
+        dueDate: DateTime(secondPeriod.year, secondPeriod.month + 1, 5),
+        serviceQuantities: const {'service-electricity': 12},
+        rentCalculationMethod: RentCalculationMethod.fullMonth,
+      ),
+    );
+    expect(withElectricity.charges, hasLength(2));
+    expect(withElectricity.charges.last.type, InvoiceChargeType.electricity);
+    expect(withElectricity.charges.last.quantity, 12);
+    expect(withElectricity.charges.last.unitPrice, 3500);
+    expect(withElectricity.charges.last.amount, 42000);
+    expect(withElectricity.charges.last.serviceId, 'service-electricity');
+    expect(withElectricity.amountVnd, room.rentVnd + 42000);
+  });
 
   test(
     'a room cannot receive two invoices for the same billing period',
     () async {
       final inventory = await rooms.getInventory();
       final room = inventory.rooms.singleWhere((item) => item.code == 'A101');
+      final period = DateTime.now().add(const Duration(days: 45));
       final request = InvoiceCreationRequest(
         roomId: room.id,
-        billingPeriod: '01/2099',
-        dueDate: DateTime(2099, 2, 5),
+        billingPeriod:
+            '${period.month.toString().padLeft(2, '0')}/${period.year}',
+        dueDate: DateTime(period.year, period.month + 1, 5),
         serviceQuantities: const {},
+        rentCalculationMethod: RentCalculationMethod.fullMonth,
       );
 
       await invoices.createInvoice(request);
       await expectLater(invoices.createInvoice(request), throwsStateError);
       final detail = await rooms.getRoomDetail(room.id);
       expect(
-        detail!.invoices.where((invoice) => invoice.billingPeriod == '01/2099'),
+        detail!.invoices.where(
+          (invoice) => invoice.billingPeriod == request.billingPeriod,
+        ),
         hasLength(1),
       );
     },
@@ -114,7 +122,6 @@ void main() {
           roomRepository: rooms,
           serviceRepository: managerServices,
         ),
-        rooms: rooms,
         access: access,
       );
 
@@ -152,7 +159,6 @@ void main() {
               as ManagerAccessGranted;
       final restricted = ManagerInvoiceCreationRepository(
         inner: invoices,
-        rooms: rooms,
         access: noBillAccess.access,
       );
       await expectLater(

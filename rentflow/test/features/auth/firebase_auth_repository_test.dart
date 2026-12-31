@@ -74,7 +74,7 @@ void main() {
   });
 
   test(
-    'pending tenant is represented explicitly and manager is denied',
+    'tenant accounts have business access before a rental link and manager role loads',
     () async {
       final functions = _Profiles();
       final repository = FirebaseAuthRepository(_Auth(), functions);
@@ -86,21 +86,27 @@ void main() {
         'account_status': 'ACTIVE',
       };
       final tenant = await repository.loadProfile();
-      expect(tenant.access, AuthAccess.tenantLinkPending);
-      for (final role in ['MANAGER', 'UNKNOWN']) {
-        functions.profile = {
-          'userDocumentId': 'profile',
-          'full_name': 'User',
-          'email': 'owner@example.invalid',
-          'role': role,
-          'account_status': 'ACTIVE',
-        };
-        await expectLater(
-          repository.loadProfile(),
-          throwsA(isA<AuthFailure>()),
-        );
-        expect(repository.currentUser, isNull);
-      }
+      expect(tenant.access, AuthAccess.business);
+      functions.profile = {
+        'userDocumentId': 'profile',
+        'full_name': 'User',
+        'email': 'owner@example.invalid',
+        'role': 'MANAGER',
+        'account_status': 'ACTIVE',
+      };
+      final manager = await repository.loadProfile();
+      expect(manager.role, UserRole.manager);
+      expect(manager.access, AuthAccess.business);
+
+      functions.profile = {
+        'userDocumentId': 'profile',
+        'full_name': 'User',
+        'email': 'owner@example.invalid',
+        'role': 'UNKNOWN',
+        'account_status': 'ACTIVE',
+      };
+      await expectLater(repository.loadProfile(), throwsA(isA<AuthFailure>()));
+      expect(repository.currentUser, isNull);
     },
   );
 
@@ -143,33 +149,35 @@ void main() {
     );
   });
 
-  test('owner retry preserves role and rejects different registration data', () async {
-    final profiles = _Profiles()
-      ..profile['phone_number'] = '';
-    final repository = FirebaseAuthRepository(_Auth(), profiles);
-    final owner = await repository.completeRegistration(
-      role: UserRole.owner,
-      fullName: 'Owner',
-      phoneNumber: '',
-    );
-    expect(owner.role, UserRole.owner);
-    await expectLater(
-      repository.completeRegistration(
-        role: UserRole.tenant,
-        fullName: 'Owner',
-        phoneNumber: '0900000000',
-      ),
-      throwsA(isA<AuthFailure>()),
-    );
-    await expectLater(
-      repository.completeRegistration(
+  test(
+    'owner retry preserves role and rejects different registration data',
+    () async {
+      final profiles = _Profiles()..profile['phone_number'] = '';
+      final repository = FirebaseAuthRepository(_Auth(), profiles);
+      final owner = await repository.completeRegistration(
         role: UserRole.owner,
-        fullName: 'Another Owner',
+        fullName: 'Owner',
         phoneNumber: '',
-      ),
-      throwsA(isA<AuthFailure>()),
-    );
-  });
+      );
+      expect(owner.role, UserRole.owner);
+      await expectLater(
+        repository.completeRegistration(
+          role: UserRole.tenant,
+          fullName: 'Owner',
+          phoneNumber: '0900000000',
+        ),
+        throwsA(isA<AuthFailure>()),
+      );
+      await expectLater(
+        repository.completeRegistration(
+          role: UserRole.owner,
+          fullName: 'Another Owner',
+          phoneNumber: '',
+        ),
+        throwsA(isA<AuthFailure>()),
+      );
+    },
+  );
 
   test(
     'registration cannot complete using a different signed-in user',

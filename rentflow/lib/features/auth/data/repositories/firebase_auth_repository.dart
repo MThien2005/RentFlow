@@ -91,6 +91,34 @@ class FirebaseAuthRepository extends AuthRepository {
   }
 
   @override
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    if (currentPassword.isEmpty || newPassword.length < 8) {
+      throw const AuthFailure(
+        'Mật khẩu hiện tại là bắt buộc và mật khẩu mới phải có ít nhất 8 ký tự.',
+      );
+    }
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || _verifiedUid != uid || _currentUser?.role != UserRole.manager) {
+      throw const AuthFailure('Chỉ Manager đang đăng nhập mới được đổi mật khẩu.');
+    }
+    try {
+      await _auth.changePassword(currentPassword, newPassword);
+      if (_auth.currentUser?.uid != uid) {
+        throw const AuthFailure('Phiên đăng nhập đã thay đổi.');
+      }
+    } on FirebaseAuthException catch (error) {
+      throw AuthFailure(switch (error.code) {
+        'wrong-password' || 'invalid-credential' => 'Mật khẩu hiện tại không đúng.',
+        'weak-password' => 'Mật khẩu mới chưa đủ mạnh.',
+        _ => _authMessage(error.code),
+      });
+    }
+  }
+
+  @override
   Future<AuthUser> completeRegistration({
     required UserRole role,
     required String fullName,
@@ -241,7 +269,8 @@ class FirebaseAuthRepository extends AuthRepository {
       }
       final (role, access) = switch (profile['role']) {
         'OWNER' => (UserRole.owner, AuthAccess.business),
-        'TENANT' => (UserRole.tenant, AuthAccess.tenantLinkPending),
+        'TENANT' => (UserRole.tenant, AuthAccess.business),
+        'MANAGER' => (UserRole.manager, AuthAccess.business),
         _ => throw const AuthFailure(
           'Tài khoản chưa được phép truy cập. Vui lòng liên hệ quản trị viên.',
         ),
@@ -252,6 +281,7 @@ class FirebaseAuthRepository extends AuthRepository {
         displayName: name,
         role: role,
         access: access,
+        authUid: firebaseUser.uid,
       );
       _currentUser = user;
       _verifiedUid = firebaseUser.uid;

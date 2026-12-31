@@ -29,22 +29,6 @@ class FirestoreAuthDataSource {
         userId.isEmpty) {
       throw const FormatException('Inconsistent user mapping');
     }
-    if (data['role'] == 'TENANT') {
-      final tenant = await _firestore
-          .collection('Tenants')
-          .doc(uid)
-          .get(server);
-      final tenantData = tenant.data();
-      if (tenantData == null ||
-          tenantData['user_id'] != id ||
-          tenantData['tenant_id'] != uid ||
-          tenantData['full_name'] != data['full_name'] ||
-          tenantData['email'] != data['email'] ||
-          tenantData['phone_number'] != data['phone_number'] ||
-          tenantData['link_status'] != 'PENDING') {
-        throw const FormatException('Inconsistent tenant profile');
-      }
-    }
     return {...data, 'userDocumentId': id};
   }
 
@@ -76,21 +60,6 @@ class FirestoreAuthDataSource {
       'user_id': uid,
       'created_at': now,
     });
-    if (role == UserRole.tenant) {
-      batch.set(_firestore.collection('Tenants').doc(uid), {
-        'tenant_id': uid,
-        'user_id': uid,
-        'full_name': fullName,
-        'email': email,
-        'phone_number': phoneNumber,
-        'identity_info': <String, dynamic>{},
-        'created_at': now,
-        'updated_at': now,
-        'link_status': 'PENDING',
-        'linked_at': null,
-        'linked_by': null,
-      });
-    }
     batch.set(
       _firestore.collection('AuthEmailReservations').doc(email.toLowerCase()),
       {'firebase_uid': uid, 'created_at': now},

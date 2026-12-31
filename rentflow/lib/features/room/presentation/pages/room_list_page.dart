@@ -30,6 +30,7 @@ class _RoomListPageState extends State<RoomListPage> {
     if (context.read<RoomCubit>().state is RoomLoaded) {
       _applyInitialFilters();
     }
+    context.read<RoomCubit>().load();
   }
 
   void _applyInitialFilters() {
@@ -135,6 +136,12 @@ class _RoomListContent extends StatelessWidget {
                       const SizedBox(height: 15),
                       _RoomStats(
                         statistics: inventory.statisticsFor(statisticsRooms),
+                        maintenanceCount: statisticsRooms
+                            .where(
+                              (room) => room.status == RoomStatus.maintenance,
+                            )
+                            .length,
+                        businessDataAvailable: inventory.businessDataAvailable,
                       ),
                       const SizedBox(height: 23),
                       _RoomList(
@@ -565,9 +572,15 @@ class _FilterChoice extends StatelessWidget {
 }
 
 class _RoomStats extends StatelessWidget {
-  const _RoomStats({required this.statistics});
+  const _RoomStats({
+    required this.statistics,
+    required this.maintenanceCount,
+    required this.businessDataAvailable,
+  });
 
   final RoomStatistics statistics;
+  final int maintenanceCount;
+  final bool businessDataAvailable;
 
   @override
   Widget build(BuildContext context) {
@@ -592,16 +605,17 @@ class _RoomStats extends StatelessWidget {
       ),
       _Metric(
         'Bảo trì',
-        statistics.openRepairCount,
+        maintenanceCount,
         Icons.build_rounded,
         RoomPalette.of(context).amber,
       ),
-      _Metric(
-        'Yêu cầu sửa chữa',
-        statistics.openRepairCount,
-        Icons.warning_rounded,
-        RoomPalette.of(context).red,
-      ),
+      if (businessDataAvailable)
+        _Metric(
+          'Yêu cầu sửa chữa',
+          statistics.openRepairCount,
+          Icons.warning_rounded,
+          RoomPalette.of(context).red,
+        ),
     ];
 
     return GridView.builder(
@@ -736,7 +750,11 @@ class _RoomList extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: Text(
-                'Không tìm thấy phòng phù hợp với bộ lọc.',
+                loaded?.hasFilters == true
+                    ? 'Không tìm thấy phòng phù hợp với bộ lọc.'
+                    : inventory.properties.isEmpty
+                    ? 'Hãy thêm nhà trọ trước khi thêm phòng.'
+                    : 'Chưa có phòng trọ. Nhấn Thêm phòng để bắt đầu.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: RoomPalette.of(context).secondary,
@@ -819,7 +837,7 @@ class _RoomListTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${property.name}  ·  ${room.areaSqm.toStringAsFixed(0)} m²',
+                      '${property.name}  ·  ${room.areaSqm} m²',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -828,7 +846,9 @@ class _RoomListTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${formatVnd(room.rentVnd)} đ/tháng',
+                      room.displayedRentVnd == null
+                          ? room.displayedRentLabel
+                          : '${room.displayedRentLabel}: ${formatVnd(room.displayedRentVnd!)} đ/tháng',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(

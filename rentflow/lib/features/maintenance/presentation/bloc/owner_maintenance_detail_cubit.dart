@@ -57,26 +57,49 @@ class OwnerMaintenanceDetailCubit extends Cubit<OwnerMaintenanceDetailState> {
     }
   }
 
-  Future<void> changeStatus(RepairStatus status, String successMessage) async {
+  Future<void> changeStatus(
+    RepairStatus status,
+    String successMessage, {
+    String resolutionNote = '',
+  }) async {
     final current = state;
     if (current is! OwnerMaintenanceDetailLoaded || current.updating) return;
     emit(
       OwnerMaintenanceDetailLoaded(request: current.request, updating: true),
     );
     try {
-      await _updateStatus(requestId, status);
-      final request = await _getRepair(requestId);
-      emit(
-        OwnerMaintenanceDetailLoaded(
-          request: request ?? current.request,
-          notice: successMessage,
-        ),
+      await _updateStatus(
+        requestId,
+        status,
+        resolutionNote: resolutionNote,
       );
     } catch (error) {
       emit(
         OwnerMaintenanceDetailLoaded(
           request: current.request,
           notice: '$error',
+        ),
+      );
+      return;
+    }
+
+    try {
+      final request = await _getRepair(requestId);
+      if (request == null) {
+        emit(
+          const OwnerMaintenanceDetailFailure(
+            'Đã cập nhật nhưng không thể tải lại yêu cầu.',
+          ),
+        );
+        return;
+      }
+      emit(
+        OwnerMaintenanceDetailLoaded(request: request, notice: successMessage),
+      );
+    } catch (error) {
+      emit(
+        OwnerMaintenanceDetailFailure(
+          'Đã cập nhật nhưng không thể tải lại yêu cầu: $error',
         ),
       );
     }

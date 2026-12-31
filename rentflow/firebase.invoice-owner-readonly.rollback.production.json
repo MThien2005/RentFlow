@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-invoice-readonly-b6951e7b-88c6-4cbe-9e74-14dda366c8ad.rules"
+  }
+}

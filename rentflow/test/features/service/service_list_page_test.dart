@@ -9,6 +9,7 @@ import 'package:rentflow/features/service/domain/entities/service_records.dart';
 import 'package:rentflow/features/service/domain/usecases/get_service_catalog.dart';
 import 'package:rentflow/features/service/domain/usecases/save_service.dart';
 import 'package:rentflow/features/service/domain/usecases/set_service_status.dart';
+import 'package:rentflow/features/service/domain/usecases/remove_or_archive_service.dart';
 import 'package:rentflow/features/service/presentation/bloc/service_cubit.dart';
 import 'package:rentflow/features/service/presentation/pages/service_list_page.dart';
 import 'package:rentflow/features/service/presentation/pages/service_scope_page.dart';
@@ -114,5 +115,6 @@ ServiceCubit _createServiceCubit() {
     getCatalog: GetServiceCatalog(serviceRepository),
     saveService: SaveService(serviceRepository),
     setStatus: SetServiceStatus(serviceRepository),
+    removeService: RemoveOrArchiveService(serviceRepository),
   );
 }

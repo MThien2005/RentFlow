@@ -19,7 +19,15 @@ class TenantBillStatusBadge extends StatelessWidget {
     final paid = status == TenantBillStatus.paid;
     final color = paid
         ? (dark ? const Color(0xFF2EE59D) : const Color(0xFF087D5B))
+        : status == TenantBillStatus.partiallyPaid
+        ? (dark ? const Color(0xFFFFC94A) : const Color(0xFF9A6A00))
         : (dark ? const Color(0xFFFF6B6B) : const Color(0xFFC62828));
+    final label = switch (status) {
+      TenantBillStatus.paid => 'Đã thanh toán',
+      TenantBillStatus.partiallyPaid => 'Đã thanh toán một phần',
+      TenantBillStatus.unpaid => 'Chưa thanh toán',
+      TenantBillStatus.overdue => 'Quá hạn',
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -37,7 +45,7 @@ class TenantBillStatusBadge extends StatelessWidget {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              paid ? 'Đã thanh toán' : 'Chưa thanh toán',
+              label,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
                 color: color,

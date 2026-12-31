@@ -61,6 +61,9 @@ class LoginPage extends StatelessWidget {
           body: LayoutBuilder(
             builder: (context, constraints) {
               final screenHeight = MediaQuery.sizeOf(context).height;
+              final keepFooterAtBottom =
+                  authState is AuthRegistrationPending &&
+                  authState.needsVerification;
               return SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -68,68 +71,106 @@ class LoginPage extends StatelessWidget {
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: keepFooterAtBottom
+                        ? MainAxisAlignment.spaceBetween
+                        : MainAxisAlignment.start,
                     children: [
-                      _HeroArtwork(
-                        isDark: isDark,
-                        minHeight: (screenHeight * .36).clamp(240.0, 340.0),
-                      ),
-                      SafeArea(
-                        top: false,
-                        bottom: false,
-                        minimum: const EdgeInsets.fromLTRB(23, 4, 23, 0),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 470),
-                            child: authState is AuthTenantPending
-                                ? const TenantLinkPending()
-                                : authState is AuthRegistrationPending
-                                ? RegistrationPendingForm(state: authState)
-                                : LoginForm(
-                                    isDark: isDark,
-                                    isSubmitting: authState is AuthLoading,
-                                    onSignIn: (username, password, role) =>
-                                        context.read<AuthCubit>().signIn(
-                                          username,
-                                          password,
-                                          role,
-                                        ),
-                                    onAuthIntent: (intent) =>
-                                        _showAuthUnavailable(context, intent),
-                                    onRegister:
-                                        context
-                                            .read<AuthCubit>()
-                                            .supportsSession
-                                        ? (
-                                            name,
-                                            email,
-                                            phone,
-                                            password,
-                                            role,
-                                          ) => context
-                                              .read<AuthCubit>()
-                                              .register(
-                                                email,
-                                                password,
-                                                RegistrationDraft(
-                                                  role: role,
-                                                  fullName: name,
-                                                  phoneNumber: phone,
-                                                ),
-                                              )
-                                        : null,
-                                    onResetPassword:
-                                        context
-                                            .read<AuthCubit>()
-                                            .supportsSession
-                                        ? context
-                                              .read<AuthCubit>()
-                                              .resetPassword
-                                        : null,
-                                  ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _HeroArtwork(
+                            isDark: isDark,
+                            minHeight: (screenHeight * .36).clamp(240.0, 340.0),
                           ),
-                        ),
+                          SafeArea(
+                            top: false,
+                            bottom: false,
+                            minimum: const EdgeInsets.fromLTRB(23, 4, 23, 0),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 470,
+                                ),
+                                child: authState is AuthTenantPending
+                                    ? const TenantLinkPending()
+                                    : authState is AuthRegistrationPending
+                                    ? RegistrationPendingForm(state: authState)
+                                    : Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          LoginForm(
+                                            isDark: isDark,
+                                            isSubmitting:
+                                                authState is AuthLoading,
+                                            onSignIn:
+                                                (username, password, role) =>
+                                                    context
+                                                        .read<AuthCubit>()
+                                                        .signIn(
+                                                          username,
+                                                          password,
+                                                          role,
+                                                        ),
+                                            onAuthIntent: (intent) =>
+                                                _showAuthUnavailable(
+                                                  context,
+                                                  intent,
+                                                ),
+                                            onRegister:
+                                                context
+                                                    .read<AuthCubit>()
+                                                    .supportsSession
+                                                ? (
+                                                    name,
+                                                    email,
+                                                    phone,
+                                                    password,
+                                                    role,
+                                                  ) => context
+                                                      .read<AuthCubit>()
+                                                      .register(
+                                                        email,
+                                                        password,
+                                                        RegistrationDraft(
+                                                          role: role,
+                                                          fullName: name,
+                                                          phoneNumber: phone,
+                                                        ),
+                                                      )
+                                                : null,
+                                            onResetPassword:
+                                                context
+                                                    .read<AuthCubit>()
+                                                    .supportsSession
+                                                ? context
+                                                      .read<AuthCubit>()
+                                                      .resetPassword
+                                                : null,
+                                          ),
+                                          if (authState is AuthUnauthenticated)
+                                            TextButton.icon(
+                                              onPressed: () =>
+                                                  Navigator.of(
+                                                    context,
+                                                  ).pushNamed(
+                                                    AppRoutes.managerActivation,
+                                                  ),
+                                              icon: const Icon(
+                                                Icons.badge_outlined,
+                                              ),
+                                              label: const Text(
+                                                'Kích hoạt tài khoản nhân viên',
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                        ],
                       ),
-                      const SizedBox(height: 28),
                       _LoginFooter(isDark: isDark),
                     ],
                   ),

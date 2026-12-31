@@ -22,6 +22,20 @@ class EditRoomPage extends StatelessWidget {
         bottom: false,
         child: BlocBuilder<RoomCubit, RoomState>(
           builder: (context, state) {
+            if (state is RoomFailure) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(state.message, textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: () => context.read<RoomCubit>().load(),
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              );
+            }
             if (state is! RoomLoaded) {
               return Center(
                 child: CircularProgressIndicator(
@@ -64,18 +78,23 @@ class _EditRoomForm extends StatefulWidget {
 class _EditRoomFormState extends State<_EditRoomForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _roomNumberController;
+  late final TextEditingController _floorController;
   late final TextEditingController _areaController;
   late final TextEditingController _rentController;
   late final TextEditingController _noteController;
   late String _propertyId;
   late String _status;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _roomNumberController = TextEditingController(text: widget.room.code);
+    _floorController = TextEditingController(
+      text: widget.room.floor?.toString() ?? '',
+    );
     _areaController = TextEditingController(
-      text: widget.room.areaSqm.toStringAsFixed(0),
+      text: widget.room.areaSqm.toString(),
     );
     _rentController = TextEditingController(
       text: formatVndDigits(widget.room.rentVnd),
@@ -92,6 +111,7 @@ class _EditRoomFormState extends State<_EditRoomForm> {
   @override
   void dispose() {
     _roomNumberController.dispose();
+    _floorController.dispose();
     _areaController.dispose();
     _rentController.dispose();
     _noteController.dispose();
@@ -126,6 +146,7 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                             PropertyField(
                               properties: widget.properties,
                               value: _propertyId,
+                              enabled: false,
                               onChanged: (value) =>
                                   setState(() => _propertyId = value),
                             ),
@@ -136,6 +157,20 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                               hint: 'Ví dụ: P102',
                               required: true,
                               prefixIcon: Icons.numbers_rounded,
+                              validator: validateRoomCode,
+                            ),
+                            const SizedBox(height: 12),
+                            RoomTextField(
+                              controller: _floorController,
+                              label: 'Tầng',
+                              hint: 'Ví dụ: 1',
+                              required: widget.room.floor != null,
+                              keyboardType: TextInputType.number,
+                              prefixIcon: Icons.layers_outlined,
+                              validator: validateOptionalRoomFloor,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
                             ),
                             const SizedBox(height: 12),
                             RoomTextField(
@@ -149,6 +184,7 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                                     decimal: true,
                                   ),
                               prefixIcon: Icons.open_in_full_rounded,
+                              validator: validateRoomArea,
                               inputFormatters: [
                                 FilteringTextInputFormatter.allow(
                                   RegExp(r'[0-9.]'),
@@ -166,7 +202,7 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                               prefixIcon: Icons.payments_outlined,
                               currency: true,
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 16),
                             DropdownButtonFormField<String>(
                               initialValue: _status,
                               decoration: roomFieldDecoration(
@@ -208,6 +244,7 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                               hint: 'Nhập ghi chú (không bắt buộc)',
                               maxLines: 4,
                               prefixIcon: Icons.notes_rounded,
+                              validator: validateRoomNote,
                             ),
                           ],
                         ),
@@ -233,12 +270,14 @@ class _EditRoomFormState extends State<_EditRoomForm> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: FilledButton(
-                              onPressed: _submitPlaceholder,
+                              onPressed: _saving ? null : _submit,
                               style: FilledButton.styleFrom(
                                 backgroundColor: RoomPalette.of(context).blue,
                                 minimumSize: const Size.fromHeight(48),
                               ),
-                              child: const Text('Lưu thay đổi'),
+                              child: Text(
+                                _saving ? 'Đang lưu...' : 'Lưu thay đổi',
+                              ),
                             ),
                           ),
                         ],
@@ -254,12 +293,35 @@ class _EditRoomFormState extends State<_EditRoomForm> {
     );
   }
 
-  void _submitPlaceholder() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Giao diện mẫu — chưa lưu thay đổi phòng trọ.'),
-      ),
-    );
+    setState(() => _saving = true);
+    try {
+      await context.read<RoomCubit>().updateRoom(
+        widget.room.copyWith(
+          code: _roomNumberController.text.trim(),
+          floor: _floorController.text.trim().isEmpty
+              ? null
+              : int.parse(_floorController.text),
+          areaSqm: double.parse(_areaController.text),
+          rentVnd: parseVndAmount(_rentController.text)!,
+          status: roomStatusFromValue(_status),
+          note: _noteController.text.trim(),
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Không thể hoàn tất hoặc tải lại phòng. Kiểm tra lại trước khi thử lại: $error',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }

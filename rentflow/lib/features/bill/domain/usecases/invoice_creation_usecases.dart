@@ -7,8 +7,11 @@ class GetInvoiceCreationCatalog {
 
   final InvoiceCreationRepository _repository;
 
-  Future<InvoiceCreationCatalog> call({required String propertyId}) =>
-      _repository.getCatalog(propertyId: propertyId);
+  Future<InvoiceCreationCatalog> call({
+    required String propertyId,
+    DateTime? periodStart,
+  }) =>
+      _repository.getCatalog(propertyId: propertyId, periodStart: periodStart);
 }
 
 class CreateInvoice {
@@ -18,4 +21,26 @@ class CreateInvoice {
 
   Future<InvoiceRecord> call(InvoiceCreationRequest request) =>
       _repository.createInvoice(request);
+}
+
+class RecordInvoiceUtilityReadings {
+  const RecordInvoiceUtilityReadings(this._repository);
+
+  final InvoiceCreationRepository _repository;
+
+  Future<void> call({
+    required String roomId,
+    required DateTime periodStart,
+    int? electricityPreviousReading,
+    int? electricityCurrentReading,
+    int? waterPreviousReading,
+    int? waterCurrentReading,
+  }) => _repository.recordUtilityReadings(
+    roomId: roomId,
+    periodStart: periodStart,
+    electricityPreviousReading: electricityPreviousReading,
+    electricityCurrentReading: electricityCurrentReading,
+    waterPreviousReading: waterPreviousReading,
+    waterCurrentReading: waterCurrentReading,
+  );
 }

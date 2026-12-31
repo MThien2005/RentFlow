@@ -43,7 +43,31 @@ class MockOwnerBillRepository implements OwnerBillRepository {
   }
 
   @override
-  Future<void> markPaid(String invoiceId) async {
+  Stream<OwnerInvoice?> watchInvoice(String invoiceId) async* {
+    yield await getInvoice(invoiceId);
+  }
+
+  @override
+  Future<void> deleteInvoice(String invoiceId, {required String reason}) async {
+    throw const OwnerBillException(
+      'Xóa hóa đơn chỉ khả dụng với dữ liệu Firestore.',
+    );
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String invoiceId,
+    required String paymentId,
+    required int amount,
+    required DateTime paidAt,
+    required String note,
+  }) async {
+    final invoice = await getInvoice(invoiceId);
+    if (invoice == null || amount != invoice.remaining) {
+      throw const OwnerBillException(
+        'Mock hóa đơn chỉ hỗ trợ thanh toán đủ số dư.',
+      );
+    }
     try {
       await _roomRepository.markInvoicePaid(invoiceId);
     } on StateError catch (error) {

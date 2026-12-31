@@ -8,6 +8,7 @@ String ownerRepairStatusLabel(RepairStatus status) => switch (status) {
   RepairStatus.inProgress => 'Đang xử lý',
   RepairStatus.completed => 'Đã hoàn thành',
   RepairStatus.rejected => 'Đã từ chối',
+  RepairStatus.cancelled => 'Đã hủy',
 };
 
 Color ownerRepairStatusColor(RoomPalette palette, RepairStatus status) =>
@@ -16,15 +17,17 @@ Color ownerRepairStatusColor(RoomPalette palette, RepairStatus status) =>
       RepairStatus.inProgress => palette.blue,
       RepairStatus.completed => palette.green,
       RepairStatus.rejected => palette.red,
+      RepairStatus.cancelled => palette.muted,
     };
 
-String ownerIssueTypeLabel(String issueType) => switch (issueType) {
+String ownerIssueTypeLabel(String? issueType) => switch (issueType) {
   'water' => 'Nước',
   'electricity' => 'Điện',
   'air_conditioner' => 'Điều hòa',
   'door_lock' => 'Cửa, khóa',
   'internet' => 'Internet',
-  _ => 'Khác',
+  'other' => 'Khác',
+  _ => 'Chưa có dữ liệu',
 };
 
 String formatDateTime(DateTime value) =>

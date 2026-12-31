@@ -8,10 +8,11 @@ import 'package:rentflow/features/room/data/repositories/mock_room_repository.da
 
 void main() {
   const owner = AuthUser(
-    id: 'demo-owner',
+    id: 'owner-user-document',
     username: 'admin123',
     displayName: 'Owner',
     role: UserRole.owner,
+    authUid: 'demo-owner',
   );
   const manager = AuthUser(
     id: 'manager-1',
@@ -87,6 +88,45 @@ void main() {
       );
       expect(
         await access('manager-1', assigned, ManagerPermission.rooms),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'Owner can revoke a pending invitation and an active assignment',
+    () async {
+      final directory = await GetManagers(repository)(owner);
+      final propertyId = directory.properties.first.id;
+      final invitation = await CreateManager(repository)(
+        owner,
+        ManagerDraft(
+          fullName: 'Nguyễn Văn B',
+          email: 'new-manager@example.com',
+          propertyId: propertyId,
+          permissions: {ManagerPermission.rooms},
+        ),
+      );
+      final revoke = SetManagerStatus(repository);
+      final revokedInvitation = await revoke(
+        owner,
+        invitation.id,
+        ManagerStatus.revoked,
+      );
+      expect(revokedInvitation.status, ManagerStatus.revoked);
+
+      final revokedAssignment = await revoke(
+        owner,
+        'manager-1',
+        ManagerStatus.revoked,
+      );
+      expect(revokedAssignment.status, ManagerStatus.revoked);
+      expect(
+        await CheckManagerAccess(repository)(
+          'manager-1',
+          directory.managers.first.propertyId,
+          ManagerPermission.rooms,
+        ),
         isFalse,
       );
     },

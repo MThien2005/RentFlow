@@ -14,6 +14,15 @@ import 'package:rentflow/features/property/data/repositories/firestore_property_
 import 'package:rentflow/features/room/data/datasources/firestore_room_data_source.dart';
 import 'package:rentflow/features/room/domain/entities/room_records.dart';
 
+const authPort = int.fromEnvironment(
+  'FIREBASE_AUTH_EMULATOR_PORT',
+  defaultValue: 9099,
+);
+const firestorePort = int.fromEnvironment(
+  'FIRESTORE_EMULATOR_PORT',
+  defaultValue: 8089,
+);
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -27,7 +36,7 @@ void main() {
     addTearDown(() => http.close(force: true));
     final settings = await http.patchUrl(
       Uri.parse(
-        'http://127.0.0.1:8089/v1/projects/demo-rentflow/databases/(default)/documents/AuthRegistrationSettings/owner',
+        'http://127.0.0.1:$firestorePort/v1/projects/demo-rentflow/databases/(default)/documents/AuthRegistrationSettings/owner',
       ),
     );
     settings.headers.set('Authorization', 'Bearer owner');
@@ -58,7 +67,7 @@ void main() {
     await authRepository.sendVerification();
     final request = await http.getUrl(
       Uri.parse(
-        'http://127.0.0.1:9099/emulator/v1/projects/demo-rentflow/oobCodes',
+        'http://127.0.0.1:$authPort/emulator/v1/projects/demo-rentflow/oobCodes',
       ),
     );
     final response = await request.close();
@@ -79,10 +88,14 @@ void main() {
       FirestoreRoomDataSource(firestore, auth),
     );
     expect((await repository.getPortfolio()).inventory.properties, isEmpty);
-    Future<void> seedProperty(String id, String ownerId) async {
+    Future<void> seedProperty(
+      String id,
+      String ownerId, {
+      String? imageUrl,
+    }) async {
       final seed = await http.patchUrl(
         Uri.parse(
-          'http://127.0.0.1:8089/v1/projects/demo-rentflow/databases/(default)/documents/Properties/$id',
+          'http://127.0.0.1:$firestorePort/v1/projects/demo-rentflow/databases/(default)/documents/Properties/$id',
         ),
       );
       seed.headers.set('Authorization', 'Bearer owner');
@@ -94,6 +107,7 @@ void main() {
             'property_name': {'stringValue': id},
             'address': {'stringValue': 'Địa chỉ'},
             'property_status': {'stringValue': 'ACTIVE'},
+            if (imageUrl != null) 'image_url': {'stringValue': imageUrl},
           },
         }),
       );
@@ -109,6 +123,23 @@ void main() {
     expect(legacy.floorCount, isNull);
     expect(legacy.createdAt, isNull);
     expect(legacy.note, isNull);
+    expect(legacy.photoAssets, isEmpty);
+    await seedProperty(
+      'image-property',
+      auth.currentUser!.uid,
+      imageUrl: 'https://example.invalid/property.jpg',
+    );
+    final withImage = (await repository.getPropertyDetail(
+      'image-property',
+    ))!.summary.property;
+    expect(withImage.photoAssets, ['https://example.invalid/property.jpg']);
+    await repository.updateProperty(withImage.copyWith(name: 'Tên mới'));
+    expect(
+      (await repository.getPropertyDetail(
+        'image-property',
+      ))!.summary.property.photoAssets,
+      ['https://example.invalid/property.jpg'],
+    );
     final property = await repository.addProperty(
       name: 'Nhà kiểm thử',
       address: 'Địa chỉ kiểm thử',
@@ -121,11 +152,11 @@ void main() {
       (await repository.getPortfolio()).inventory.properties.map(
         (item) => item.id,
       ),
-      containsAll(['legacy-property', property.id]),
+      containsAll(['legacy-property', 'image-property', property.id]),
     );
     expect(
       (await repository.getPortfolio()).inventory.properties,
-      hasLength(2),
+      hasLength(3),
     );
     expect(
       (await repository.getPropertyDetail(property.id))?.summary.property.name,

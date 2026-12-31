@@ -4,7 +4,7 @@ import '../models/tenant_profile_model.dart';
 
 /// In-memory profile store for the Tenant demo account (no Firebase).
 class MockTenantAccountRepository implements TenantAccountRepository {
-  final Map<String, TenantProfile> _profiles = {
+  static Map<String, TenantProfile> _initialProfiles() => {
     'demo-tenant': TenantProfile(
       userId: 'demo-tenant',
       fullName: 'Nguyễn Văn A',
@@ -15,7 +15,23 @@ class MockTenantAccountRepository implements TenantAccountRepository {
       notificationsEnabled: true,
     ),
   };
+  final Map<String, TenantProfile> _profiles = _initialProfiles();
   final Map<String, Map<String, Object?>> documents = {};
+  int _sessionGeneration = 0;
+
+  void resetSession() {
+    _sessionGeneration++;
+    documents.clear();
+    _profiles
+      ..clear()
+      ..addAll(_initialProfiles());
+  }
+
+  void _checkSession(int generation) {
+    if (generation != _sessionGeneration) {
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    }
+  }
 
   @override
   Future<TenantProfile> getProfile(String userId) async {
@@ -28,7 +44,9 @@ class MockTenantAccountRepository implements TenantAccountRepository {
 
   @override
   Future<TenantProfile> updateProfile(TenantProfile profile) async {
+    final generation = _sessionGeneration;
     final current = await getProfile(profile.userId);
+    _checkSession(generation);
     final saved = current.copyWith(
       fullName: profile.fullName,
       phone: profile.phone,
@@ -46,9 +64,11 @@ class MockTenantAccountRepository implements TenantAccountRepository {
     String userId,
     bool enabled,
   ) async {
+    final generation = _sessionGeneration;
     final saved = (await getProfile(
       userId,
     )).copyWith(notificationsEnabled: enabled);
+    _checkSession(generation);
     _profiles[userId] = saved;
     return saved;
   }

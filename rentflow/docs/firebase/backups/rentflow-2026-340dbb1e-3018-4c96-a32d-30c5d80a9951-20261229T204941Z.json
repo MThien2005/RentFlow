@@ -1,0 +1,9 @@
+{
+  "projectId": "rentflow-2026",
+  "releaseName": "projects/rentflow-2026/releases/cloud.firestore",
+  "rulesetId": "340dbb1e-3018-4c96-a32d-30c5d80a9951",
+  "sha256": "faa75cc0332115c3990b22b0b4cc9b7f642e61a97c9b7c23006f0f5405462538",
+  "sourceBytes": 147836,
+  "backedUpAt": "2026-12-29T20:49:41.455Z",
+  "rulesFile": "rentflow-2026-340dbb1e-3018-4c96-a32d-30c5d80a9951-20261229T204941Z.rules"
+}

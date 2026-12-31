@@ -72,10 +72,13 @@ class OwnerBillListCubit extends Cubit<OwnerBillListState> {
   OwnerBillListCubit(this._getBills) : super(const OwnerBillListLoading());
 
   final GetOwnerBills _getBills;
+  int _loadGeneration = 0;
 
   Future<void> load() async {
+    final generation = ++_loadGeneration;
     try {
       final directory = await _getBills();
+      if (isClosed || generation != _loadGeneration) return;
       final current = state;
       emit(
         current is OwnerBillListLoaded
@@ -83,6 +86,7 @@ class OwnerBillListCubit extends Cubit<OwnerBillListState> {
             : OwnerBillListLoaded(directory: directory),
       );
     } catch (error) {
+      if (isClosed || generation != _loadGeneration) return;
       emit(OwnerBillListFailure('Không thể tải danh sách hóa đơn: $error'));
     }
   }

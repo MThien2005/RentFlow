@@ -35,7 +35,7 @@ class PropertyPortfolio {
 
   PropertySummary summaryFor(PropertyRecord property) {
     final rooms = inventory.rooms
-        .where((room) => room.propertyId == property.id)
+        .where((room) => room.propertyId == property.id && !room.archived)
         .toList();
     return PropertySummary(
       property: property,

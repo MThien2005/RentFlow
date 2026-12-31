@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../core/network/firebase_environment.dart';
 import '../../features/auth/presentation/bloc/auth_cubit.dart';
 import 'manager_router.dart';
 import '../../features/auth/presentation/bloc/auth_state.dart';
@@ -13,7 +14,10 @@ import '../../features/dashboard_owner/presentation/pages/owner_placeholder_page
 import '../../features/property/presentation/pages/property_detail_page.dart';
 import '../../features/property/presentation/pages/property_management_page.dart';
 import '../../features/assignment/domain/repositories/manager_assignment_repository.dart';
+import '../../features/assignment/domain/repositories/manager_activation_repository.dart';
 import '../../features/assignment/domain/usecases/manager_usecases.dart';
+import '../../features/assignment/domain/usecases/activate_manager_account.dart';
+import '../../features/assignment/presentation/bloc/manager_activation_cubit.dart';
 import '../../features/assignment/presentation/bloc/manager_detail_cubit.dart';
 import '../../features/assignment/presentation/bloc/manager_form_cubit.dart';
 import '../../features/assignment/presentation/bloc/manager_list_cubit.dart';
@@ -21,8 +25,9 @@ import '../../features/assignment/presentation/pages/manager_detail_page.dart';
 import '../../features/assignment/presentation/pages/manager_form_page.dart';
 import '../../features/assignment/presentation/pages/manager_form_route.dart';
 import '../../features/assignment/presentation/pages/manager_list_page.dart';
+import '../../features/assignment/presentation/pages/manager_activation_page.dart';
 import '../../features/bill/domain/repositories/owner_bill_repository.dart';
-import '../../features/bill/data/repositories/mock_invoice_creation_repository.dart';
+import '../../features/bill/domain/repositories/invoice_creation_repository.dart';
 import '../../features/bill/domain/entities/invoice_creation.dart';
 import '../../features/bill/domain/usecases/invoice_creation_usecases.dart';
 import '../../features/bill/domain/usecases/owner_bill_usecases.dart';
@@ -33,11 +38,22 @@ import '../../features/bill/presentation/pages/invoice_creation_page.dart';
 import '../../features/bill/presentation/pages/owner_bill_detail_page.dart';
 import '../../features/bill/presentation/pages/owner_bill_list_page.dart';
 import '../../features/contract/domain/repositories/owner_contract_repository.dart';
+import '../../features/contract/domain/repositories/contract_termination_api_repository.dart';
+import '../../features/contract/domain/usecases/contract_termination_api_usecases.dart';
 import '../../features/contract/domain/usecases/owner_contract_usecases.dart';
 import '../../features/contract/presentation/bloc/owner_contract_detail_cubit.dart';
 import '../../features/contract/presentation/bloc/owner_contract_list_cubit.dart';
 import '../../features/contract/presentation/pages/owner_contract_detail_page.dart';
+import '../../features/contract/presentation/pages/contract_termination_page.dart';
+import '../../features/contract/presentation/bloc/contract_termination_cubit.dart';
+import '../../features/contract/presentation/bloc/contract_deletion_cubit.dart';
+import '../../features/contract/presentation/bloc/contract_edit_cubit.dart';
 import '../../features/contract/presentation/pages/owner_contract_list_page.dart';
+import '../../features/contract_document/data/repositories/file_picker_contract_document_repository.dart';
+import '../../features/contract_document/domain/usecases/pick_local_contract_document.dart';
+import '../../features/contract_document/presentation/bloc/contract_document_cubit.dart';
+import '../../features/contract_document/presentation/pages/owner_contract_documents_page.dart';
+import '../../features/payment/presentation/pages/owner_payment_setup_page.dart';
 import '../../features/maintenance/domain/repositories/owner_maintenance_repository.dart';
 import '../../features/maintenance/domain/usecases/owner_maintenance_usecases.dart';
 import '../../features/maintenance/presentation/bloc/owner_maintenance_detail_cubit.dart';
@@ -48,7 +64,9 @@ import '../../features/revenue/domain/usecases/get_revenue_report.dart';
 import '../../features/revenue/presentation/bloc/revenue_cubit.dart';
 import '../../features/revenue/presentation/pages/revenue_page.dart';
 import '../../features/renter/domain/repositories/renter_repository.dart';
+import '../../features/renter/data/repositories/firestore_renter_repository.dart';
 import '../../features/renter/domain/usecases/get_renter_detail.dart';
+import '../../features/renter/domain/usecases/remove_renter_profile.dart';
 import '../../features/renter/domain/usecases/get_renter_directory.dart';
 import '../../features/renter/domain/usecases/save_renter.dart';
 import '../../features/renter/presentation/bloc/renter_detail_cubit.dart';
@@ -62,8 +80,6 @@ import '../../features/room/presentation/pages/room_list_page.dart';
 import '../../features/room/presentation/pages/add_room_page.dart';
 import '../../features/room/presentation/pages/edit_room_page.dart';
 import '../../features/room/presentation/pages/update_room_status_page.dart';
-import '../../features/room/domain/repositories/room_repository.dart';
-import '../../features/service/domain/repositories/service_repository.dart';
 import '../../features/service/domain/entities/service_records.dart';
 import '../../features/service/presentation/pages/add_service_page.dart';
 import '../../features/service/presentation/pages/edit_service_page.dart';
@@ -79,8 +95,8 @@ import '../../features/tenant/account/presentation/bloc/tenant_account_cubit.dar
 import '../../features/tenant/account/presentation/pages/tenant_account_page.dart';
 import '../../features/tenant/account/presentation/pages/tenant_profile_edit_page.dart';
 import '../../features/tenant/account/presentation/pages/tenant_settings_page.dart';
-import '../../features/tenant/maintenance/domain/entities/tenant_maintenance.dart';
 import '../../features/tenant/maintenance/domain/usecases/get_tenant_maintenance_requests.dart';
+import '../../features/tenant/maintenance/domain/usecases/cancel_tenant_maintenance_request.dart';
 import '../../features/tenant/maintenance/presentation/bloc/tenant_maintenance_list_cubit.dart';
 import '../../features/tenant/maintenance/presentation/pages/tenant_maintenance_detail_page.dart';
 import '../../features/tenant/maintenance/presentation/pages/tenant_maintenance_list_page.dart';
@@ -97,13 +113,14 @@ import '../../features/tenant/bill/presentation/pages/tenant_bill_detail_page.da
 import '../../features/tenant/bill/presentation/pages/tenant_bill_list_page.dart';
 import '../../features/tenant/contract/domain/entities/tenant_active_contract.dart';
 import '../../features/tenant/contract/domain/repositories/tenant_contract_repository.dart';
-import '../../features/tenant/contract/domain/usecases/get_active_tenant_contract.dart';
+import '../../features/tenant/contract/domain/usecases/get_tenant_contracts.dart';
 import '../../features/tenant/contract/presentation/bloc/tenant_contract_cubit.dart';
 import '../../features/tenant/contract/presentation/pages/tenant_contract_detail_page.dart';
 import '../../features/tenant/contract/presentation/pages/tenant_contract_page.dart';
 import '../../features/tenant/dashboard/domain/repositories/tenant_dashboard_repository.dart';
 import '../../features/tenant/dashboard/presentation/bloc/tenant_dashboard_cubit.dart';
 import '../../features/tenant/dashboard/presentation/pages/tenant_dashboard_page.dart';
+import '../../features/tenant/link/presentation/tenant_link_page.dart';
 import 'app_routes.dart';
 import 'owner_route_arguments.dart';
 import 'owner_sections.dart';
@@ -121,6 +138,28 @@ class AppRouter {
     if (routeName == AppRoutes.login) {
       return _page(settings, (_) => const LoginPage());
     }
+    if (routeName == AppRoutes.managerActivation) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => ManagerActivationCubit(
+            ActivateManagerAccount(context.read<ManagerActivationRepository>()),
+          ),
+          child: const ManagerActivationPage(),
+        ),
+      );
+    }
+
+    if (routeName == AppRoutes.tenantLink) {
+      if (authCubit.currentUser?.role == UserRole.tenant ||
+          authCubit.state is AuthTenantPending) {
+        return _page(settings, (_) => const TenantLinkPage());
+      }
+      return _page(
+        const RouteSettings(name: AppRoutes.login),
+        (_) => const LoginPage(),
+      );
+    }
 
     if (routeName == AppRoutes.tenantContract) {
       final user = authCubit.currentUser;
@@ -129,7 +168,7 @@ class AppRouter {
           settings,
           (context) => BlocProvider(
             create: (context) => TenantContractCubit(
-              GetActiveTenantContract(context.read<TenantContractRepository>()),
+              GetTenantContracts(context.read<TenantContractRepository>()),
             )..load(user!.id),
             child: const TenantContractPage(),
           ),
@@ -227,13 +266,19 @@ class AppRouter {
 
     if (routeName == AppRoutes.tenantMaintenanceDetail) {
       final user = authCubit.currentUser;
-      final request = settings.arguments;
+      final requestId = settings.arguments;
       if (user?.role == UserRole.tenant &&
-          request is TenantMaintenanceRequest &&
-          request.tenantId == user!.id) {
+          requestId is String &&
+          requestId.isNotEmpty &&
+          !requestId.contains('/')) {
         return _page(
           settings,
-          (_) => TenantMaintenanceDetailPage(request: request),
+          (context) => TenantMaintenanceDetailPage(
+            requestId: requestId,
+            cancelRequest: CancelTenantMaintenanceRequest(
+              context.read<TenantMaintenanceRepository>(),
+            ),
+          ),
         );
       }
       return _page(
@@ -272,7 +317,7 @@ class AppRouter {
           (context) => BlocProvider(
             create: (context) => TenantBillCubit(
               GetTenantInvoices(context.read<TenantBillRepository>()),
-            )..load(user!.id),
+            )..watch(user!.id),
             child: const TenantBillListPage(),
           ),
         );
@@ -289,7 +334,46 @@ class AppRouter {
       if (user?.role == UserRole.tenant &&
           invoice is TenantBillInvoice &&
           invoice.tenantId == user!.id) {
-        return _page(settings, (_) => TenantBillDetailPage(invoice: invoice));
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantBillCubit(
+              GetTenantInvoices(context.read<TenantBillRepository>()),
+            )..watch(user.id),
+            child: TenantBillDetailPage(invoice: invoice),
+          ),
+        );
+      }
+      if (user?.role == UserRole.tenant &&
+          invoice is TenantBillNotificationTarget &&
+          invoice.invoiceId.isNotEmpty &&
+          !invoice.invoiceId.contains('/')) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantBillCubit(
+              GetTenantInvoices(context.read<TenantBillRepository>()),
+            )..watch(user!.id),
+            child: TenantBillInvoiceTargetPage(
+              invoiceId: invoice.invoiceId,
+              expectedIssuedAt: invoice.issuedAt,
+            ),
+          ),
+        );
+      }
+      if (user?.role == UserRole.tenant &&
+          invoice is String &&
+          invoice.isNotEmpty &&
+          !invoice.contains('/')) {
+        return _page(
+          settings,
+          (context) => BlocProvider(
+            create: (context) => TenantBillCubit(
+              GetTenantInvoices(context.read<TenantBillRepository>()),
+            )..watch(user!.id),
+            child: TenantBillInvoiceTargetPage(invoiceId: invoice),
+          ),
+        );
       }
       return _page(
         const RouteSettings(name: AppRoutes.login),
@@ -300,9 +384,7 @@ class AppRouter {
     if (routeName == AppRoutes.tenantContractDetail) {
       final user = authCubit.currentUser;
       final contract = settings.arguments;
-      if (user?.role == UserRole.tenant &&
-          contract is TenantActiveContract &&
-          contract.representativeTenantId == user!.id) {
+      if (user?.role == UserRole.tenant && contract is TenantActiveContract) {
         return _page(
           settings,
           (_) => TenantContractDetailPage(contract: contract),
@@ -354,6 +436,24 @@ class AppRouter {
               context,
             ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
           },
+        ),
+      );
+    }
+
+    if (routeName == AppRoutes.paymentSetup) {
+      return _page(settings, (_) => const OwnerPaymentSetupPage());
+    }
+    if (routeName == AppRoutes.contractDocuments) {
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => ContractDocumentCubit(
+            GetOwnerContracts(context.read<OwnerContractRepository>()),
+            const PickLocalContractDocument(
+              FilePickerContractDocumentRepository(),
+            ),
+          )..load(),
+          child: const OwnerContractDocumentsPage(),
         ),
       );
     }
@@ -438,6 +538,7 @@ class AppRouter {
               getManagers: GetManagers(repository),
               setStatus: SetManagerStatus(repository),
               changeProperty: ChangeManagerProperty(repository),
+              changeProperties: ChangeManagerProperties(repository),
               actor: authCubit.currentUser!,
               managerId: id,
             )..load();
@@ -487,12 +588,57 @@ class AppRouter {
           : '';
       return _page(
         settings,
-        (context) => BlocProvider(
-          create: (context) => OwnerContractDetailCubit(
-            GetOwnerContract(context.read<OwnerContractRepository>()),
-            id,
-          )..load(),
+        (context) => MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (context) => OwnerContractDetailCubit(
+                GetOwnerContract(context.read<OwnerContractRepository>()),
+                id,
+              )..load(),
+            ),
+            BlocProvider(
+              create: (context) => ContractDeletionCubit(
+                GetContractDeletionPreview(
+                  context.read<ContractTerminationApiRepository>(),
+                ),
+                DeleteOrArchiveContract(
+                  context.read<ContractTerminationApiRepository>(),
+                ),
+              ),
+            ),
+            BlocProvider(
+              create: (context) => ContractEditCubit(
+                UpdateOwnerContractTerms(
+                  context.read<ContractTerminationApiRepository>(),
+                ),
+              ),
+            ),
+          ],
           child: const OwnerContractDetailPage(),
+        ),
+      );
+    }
+    if (routeName == AppRoutes.contractTermination) {
+      final id = settings.arguments is String
+          ? settings.arguments! as String
+          : '';
+      return _page(
+        settings,
+        (context) => BlocProvider(
+          create: (context) => ContractTerminationCubit(
+            contractId: id,
+            getContract: GetOwnerContract(
+              context.read<OwnerContractRepository>(),
+            ),
+            getBills: GetOwnerBills(context.read<OwnerBillRepository>()),
+            getPreview: GetContractTerminationPreview(
+              context.read<ContractTerminationApiRepository>(),
+            ),
+            terminate: SubmitContractTermination(
+              context.read<ContractTerminationApiRepository>(),
+            ),
+          )..load(),
+          child: ContractTerminationPage(contractId: id),
         ),
       );
     }
@@ -510,25 +656,42 @@ class AppRouter {
     if (routeName == AppRoutes.billCreate) {
       final arguments = settings.arguments;
       if (arguments is! InvoiceCreationRouteArguments) {
-        return _page<bool>(
+        return _page<String>(
           settings,
           (_) => const _InvalidInvoiceCreationRoutePage(),
         );
       }
-      return _page<bool>(settings, (context) {
-        final repository = MockInvoiceCreationRepository(
-          roomRepository: context.read<RoomRepository>(),
-          serviceRepository: context.read<ServiceRepository>(),
-        );
+      return _page<String>(settings, (context) {
+        final repository = context.read<InvoiceCreationRepository>();
         return BlocProvider(
-          create: (_) => InvoiceCreationCubit(
-            getCatalog: GetInvoiceCreationCatalog(repository),
-            createInvoice: CreateInvoice(repository),
-          )..load(arguments.propertyId),
+          create: (_) =>
+              InvoiceCreationCubit(
+                getCatalog: GetInvoiceCreationCatalog(repository),
+                createInvoice: CreateInvoice(repository),
+                recordUtilityReadings: RecordInvoiceUtilityReadings(repository),
+              )..load(
+                arguments.propertyId,
+                periodStart: arguments.finalSettlementMoveOutDate == null
+                    ? null
+                    : DateTime(
+                        arguments.finalSettlementMoveOutDate!.year,
+                        arguments.finalSettlementMoveOutDate!.month,
+                      ),
+              ),
           child: InvoiceCreationPage(
             propertyId: arguments.propertyId,
             initialRoomId: arguments.roomId,
-            serviceAddRoute: AppRoutes.serviceAdd,
+            finalSettlementContractId: arguments.contractId,
+            finalSettlementTenantId: arguments.tenantId,
+            finalSettlementMoveOutDate: arguments.finalSettlementMoveOutDate,
+            finalSettlementSourceInvoiceId:
+                arguments.finalSettlementSourceInvoiceId,
+            finalSettlementSourceInvoiceTotal:
+                arguments.finalSettlementSourceInvoiceTotal,
+            finalSettlementSourceInvoicePaid:
+                arguments.finalSettlementSourceInvoicePaid,
+            finalSettlementSourceInvoiceRemaining:
+                arguments.finalSettlementSourceInvoiceRemaining,
           ),
         );
       });
@@ -544,9 +707,10 @@ class AppRouter {
             final repository = context.read<OwnerBillRepository>();
             return OwnerBillDetailCubit(
               getBill: GetOwnerBill(repository),
-              markPaid: MarkOwnerBillPaid(repository),
+              recordPayment: RecordOwnerBillPayment(repository),
+              deleteBill: DeleteOwnerBill(repository),
               invoiceId: id,
-            )..load();
+            )..watch();
           },
           child: const OwnerBillDetailPage(),
         ),
@@ -597,9 +761,9 @@ class AppRouter {
       return _page(
         settings,
         (context) => BlocProvider(
-          create: (context) => RenterListCubit(
-            GetRenterDirectory(context.read<RenterRepository>()),
-          )..load(),
+          create: (context) =>
+              RenterListCubit(GetRenterDirectory(_renterRepository(context)))
+                ..load(),
           child: const RenterListPage(),
         ),
       );
@@ -608,15 +772,19 @@ class AppRouter {
       final renterId = settings.arguments is String
           ? settings.arguments as String
           : '';
-      return _page(
-        settings,
-        (context) => BlocProvider(
-          create: (context) => RenterDetailCubit(
-            GetRenterDetail(context.read<RenterRepository>()),
+      return _page(settings, (context) {
+        final repository = _renterRepository(context);
+        return BlocProvider(
+          create: (_) => RenterDetailCubit(
+            GetRenterDetail(repository),
+            removeProfile: RemoveRenterProfile(repository),
           )..load(renterId),
-          child: RenterDetailPage(renterId: renterId),
-        ),
-      );
+          child: RenterDetailPage(
+            renterId: renterId,
+            canRemoveProfile: FirebaseEnvironment.isInitialized,
+          ),
+        );
+      });
     }
     if (routeName == AppRoutes.renterForm) {
       final args = settings.arguments;
@@ -625,7 +793,7 @@ class AppRouter {
         settings,
         (context) => BlocProvider(
           create: (context) {
-            final repository = context.read<RenterRepository>();
+            final repository = _renterRepository(context);
             return RenterFormCubit(
               getDirectory: GetRenterDirectory(repository),
               getDetail: GetRenterDetail(repository),
@@ -638,7 +806,7 @@ class AppRouter {
       );
     }
     if (routeName == AppRoutes.services) {
-      return _page(settings, (_) => const ServiceListPage());
+      return _page<void>(settings, (_) => const ServiceListPage());
     }
     if (routeName == AppRoutes.serviceAdd) {
       final arguments = settings.arguments;
@@ -659,7 +827,10 @@ class AppRouter {
     if (routeName == AppRoutes.serviceScope) {
       final draft = settings.arguments;
       if (draft is ServiceDraft) {
-        return _page(settings, (_) => ServiceScopePage(draft: draft));
+        return _page<ServiceItem?>(
+          settings,
+          (_) => ServiceScopePage(draft: draft),
+        );
       }
       if (draft is ServiceScopePageArguments) {
         return _page<ServiceItem?>(
@@ -675,7 +846,7 @@ class AppRouter {
     }
     if (routeName == AppRoutes.serviceComplete) {
       final serviceId = settings.arguments;
-      return _page(
+      return _page<void>(
         settings,
         (_) => ServiceCompletePage(
           serviceId: serviceId is String ? serviceId : '',
@@ -684,7 +855,7 @@ class AppRouter {
     }
     if (routeName == AppRoutes.serviceDetails) {
       final serviceId = settings.arguments;
-      return _page(
+      return _page<void>(
         settings,
         (_) =>
             ServiceDetailPage(serviceId: serviceId is String ? serviceId : ''),
@@ -692,7 +863,7 @@ class AppRouter {
     }
     if (routeName == AppRoutes.serviceEdit) {
       final serviceId = settings.arguments;
-      return _page(
+      return _page<void>(
         settings,
         (_) => EditServicePage(serviceId: serviceId is String ? serviceId : ''),
       );
@@ -708,6 +879,11 @@ class AppRouter {
         );
     return _page(settings, (context) => OwnerPlaceholderPage(section: section));
   }
+
+  RenterRepository _renterRepository(BuildContext context) =>
+      FirebaseEnvironment.isInitialized
+      ? context.read<FirestoreRenterRepository>()
+      : context.read<RenterRepository>();
 
   Route<T> _page<T>(RouteSettings settings, WidgetBuilder builder) {
     if (_isOwnerTabRoute(settings.name)) {

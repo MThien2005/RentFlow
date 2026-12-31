@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-manager-deploy-dcdebdfa-a5aa-41aa-821b-ee979ae966f2.rules"
+  }
+}

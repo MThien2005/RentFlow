@@ -12,11 +12,13 @@ class RenterDetailPage extends StatefulWidget {
   const RenterDetailPage({
     required this.renterId,
     this.canEdit = true,
+    this.canRemoveProfile = false,
     super.key,
   });
 
   final String renterId;
   final bool canEdit;
+  final bool canRemoveProfile;
 
   @override
   State<RenterDetailPage> createState() => _RenterDetailPageState();
@@ -25,6 +27,7 @@ class RenterDetailPage extends StatefulWidget {
 class _RenterDetailPageState extends State<RenterDetailPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 4, vsync: this);
+  bool _removing = false;
 
   @override
   void dispose() {
@@ -39,6 +42,45 @@ class _RenterDetailPageState extends State<RenterDetailPage>
     );
     if (saved == true && mounted) {
       context.read<RenterDetailCubit>().load(widget.renterId);
+    }
+  }
+
+  Future<void> _removeOrArchive() async {
+    if (_removing) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xóa hoặc lưu trữ hồ sơ?'),
+        content: const Text(
+          'Hồ sơ chưa từng được dùng mới có thể xóa vĩnh viễn. Hồ sơ có lịch sử sẽ được lưu trữ. Hợp đồng đang hiệu lực, hóa đơn còn dư, yêu cầu sửa chữa đang mở hoặc lời mời đang xử lý sẽ chặn thao tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Tiếp tục'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _removing = true);
+    try {
+      final action = await context
+          .read<RenterDetailCubit>()
+          .removeOrArchive(widget.renterId);
+      if (!mounted) return;
+      Navigator.of(context).pop(action);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Không thể xử lý hồ sơ: $error')));
+    } finally {
+      if (mounted) setState(() => _removing = false);
     }
   }
 
@@ -70,6 +112,19 @@ class _RenterDetailPageState extends State<RenterDetailPage>
               tooltip: 'Chỉnh sửa',
               icon: const Icon(Icons.edit_outlined),
               onPressed: _edit,
+            ),
+          if (state is RenterDetailLoaded &&
+              widget.canRemoveProfile &&
+              state.detail.profile.status != RenterStatus.archived)
+            IconButton(
+              tooltip: 'Xóa hoặc lưu trữ hồ sơ',
+              onPressed: _removing ? null : _removeOrArchive,
+              icon: _removing
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.delete_outline_rounded),
             ),
         ],
       ),
@@ -206,7 +261,9 @@ class _InfoTab extends StatelessWidget {
     final palette = RoomPalette.of(context);
     final contract = profile.contract;
     final remaining = contract?.daysRemaining;
-    final left = profile.status == RenterStatus.left;
+    final left =
+        profile.status == RenterStatus.left ||
+        profile.status == RenterStatus.archived;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -224,7 +281,9 @@ class _InfoTab extends StatelessWidget {
             RenterInfoRow(
               icon: Icons.cake_outlined,
               label: 'Ngày sinh',
-              value: '${formatDate(profile.birthDate)} (${profile.age} tuổi)',
+              value: profile.birthDate == null
+                  ? 'Chưa cập nhật'
+                  : '${formatDate(profile.birthDate!)} (${profile.age} tuổi)',
             ),
             RenterInfoRow(
               icon: Icons.wc_rounded,
@@ -234,22 +293,26 @@ class _InfoTab extends StatelessWidget {
             RenterInfoRow(
               icon: Icons.credit_card_outlined,
               label: 'CCCD',
-              value: profile.nationalId,
+              value: profile.nationalId.isEmpty
+                  ? 'Chưa cập nhật'
+                  : profile.nationalId,
             ),
             RenterInfoRow(
               icon: Icons.location_on_outlined,
               label: 'Quê quán',
-              value: profile.hometown,
+              value: profile.hometown.isEmpty
+                  ? 'Chưa cập nhật'
+                  : profile.hometown,
             ),
             RenterInfoRow(
               icon: Icons.phone_outlined,
               label: 'Số điện thoại',
-              value: profile.phone,
+              value: profile.phone.isEmpty ? 'Chưa cập nhật' : profile.phone,
             ),
             RenterInfoRow(
               icon: Icons.mail_outline_rounded,
               label: 'Email',
-              value: profile.email,
+              value: profile.email.isEmpty ? 'Chưa cập nhật' : profile.email,
             ),
           ],
         ),
@@ -263,17 +326,23 @@ class _InfoTab extends StatelessWidget {
             RenterInfoRow(
               icon: Icons.meeting_room_outlined,
               label: 'Phòng',
-              value: profile.roomCode,
+              value: profile.roomCode.isEmpty
+                  ? 'Chưa cập nhật'
+                  : profile.roomCode,
             ),
             RenterInfoRow(
               icon: Icons.apartment_rounded,
               label: 'Nhà trọ',
-              value: profile.propertyName,
+              value: profile.propertyName.isEmpty
+                  ? 'Chưa cập nhật'
+                  : profile.propertyName,
             ),
             RenterInfoRow(
               icon: Icons.login_rounded,
               label: 'Ngày vào ở',
-              value: formatDate(profile.moveInDate),
+              value: profile.moveInDate == null
+                  ? 'Chưa cập nhật'
+                  : formatDate(profile.moveInDate!),
             ),
             if (contract != null)
               RenterInfoRow(

@@ -1,19 +1,31 @@
 import '../../../assignment/domain/entities/manager_assignment.dart';
 import '../../../renter/domain/entities/renter_records.dart';
 import '../../../renter/domain/repositories/renter_repository.dart';
+import '../../../renter/data/repositories/firestore_renter_repository.dart';
 import '../../dashboard/domain/entities/manager_access.dart';
+import '../../room/domain/repositories/manager_room_repository.dart';
 
 /// Read-only view of the renters of the assigned property.
 class ManagerRenterRepository implements RenterRepository {
-  const ManagerRenterRepository(this._inner, this._access);
+  const ManagerRenterRepository(
+    this._inner,
+    this._access, {
+    ManagerRoomRepository? rooms,
+  }) : _rooms = rooms;
 
   final RenterRepository _inner;
   final ManagerAccess _access;
+  final ManagerRoomRepository? _rooms;
 
   @override
   Future<RenterDirectory> getDirectory() async {
     _access.require(ManagerPermission.tenants);
-    final directory = await _inner.getDirectory();
+    final directory = _inner is FirestoreRenterRepository && _rooms != null
+        ? await _inner.getManagerDirectory(
+            ownerId: _access.assignment.ownerId,
+            inventory: await _rooms.getInventory(),
+          )
+        : await _inner.getDirectory();
     return RenterDirectory(
       renters: [
         for (final renter in directory.renters)
@@ -30,6 +42,14 @@ class ManagerRenterRepository implements RenterRepository {
   @override
   Future<RenterDetail?> getDetail(String renterId) async {
     _access.require(ManagerPermission.tenants);
+    if (_inner is FirestoreRenterRepository && _rooms != null) {
+      final inventory = await _rooms.getInventory();
+      return _inner.getManagerDetail(
+        ownerId: _access.assignment.ownerId,
+        inventory: inventory,
+        renterId: renterId,
+      );
+    }
     final detail = await _inner.getDetail(renterId);
     return detail != null && _access.owns(detail.profile.propertyId)
         ? detail
@@ -45,5 +65,11 @@ class ManagerRenterRepository implements RenterRepository {
   Future<void> updateRenter(String renterId, RenterDraft draft) =>
       throw const ManagerException(
         'Quản lý viên chưa được sửa người thuê trong phiên bản này.',
+      );
+
+  @override
+  Future<String> removeOrArchiveRenter(String renterId) =>
+      throw const ManagerException(
+        'Manager không được xóa hoặc lưu trữ hồ sơ người thuê.',
       );
 }

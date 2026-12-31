@@ -1,6 +1,8 @@
 import '../../../room/domain/entities/room_records.dart';
 import '../entities/property_portfolio.dart';
 
+enum PropertyRemovalAction { deleted, archived }
+
 abstract interface class PropertyRepository {
   Future<PropertyPortfolio> getPortfolio();
 
@@ -16,5 +18,5 @@ abstract interface class PropertyRepository {
 
   Future<void> updateProperty(PropertyRecord property);
 
-  Future<void> deleteProperty(String propertyId);
+  Future<PropertyRemovalAction> deleteProperty(String propertyId);
 }

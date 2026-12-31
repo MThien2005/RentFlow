@@ -15,6 +15,8 @@ class ManageAuthSession {
       repository.isRegistrationEmailVerified();
   Future<void> resetPassword(String email) =>
       repository.sendPasswordReset(email);
+  Future<void> changePassword(String currentPassword, String newPassword) =>
+      repository.changePassword(currentPassword, newPassword);
   Future<AuthUser> completeRegistration({
     required UserRole role,
     required String fullName,

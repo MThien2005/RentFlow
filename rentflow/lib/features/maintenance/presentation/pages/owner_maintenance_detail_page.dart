@@ -125,7 +125,9 @@ class _Body extends StatelessWidget {
                 RoomPanel(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    request.description,
+                    request.description.isEmpty
+                        ? 'Chưa có mô tả sự cố.'
+                        : request.description,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: palette.text,
                       height: 1.45,
@@ -139,14 +141,55 @@ class _Body extends StatelessWidget {
                 ),
                 RoomPanel(
                   padding: const EdgeInsets.all(16),
-                  child: Text(
-                    request.imageUrls.isEmpty
-                        ? 'Người thuê không đính kèm hình ảnh.'
-                        : '${request.imageUrls.length} hình ảnh',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: palette.secondary),
-                  ),
+                  child: request.imageUrls.isEmpty
+                      ? Text(
+                          request.hasUnavailableImage
+                              ? 'Đường dẫn hình ảnh không hợp lệ.'
+                              : 'Người thuê không đính kèm hình ảnh.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: palette.secondary),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final imageUrl in request.imageUrls) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.network(
+                                  imageUrl,
+                                  height: 220,
+                                  fit: BoxFit.cover,
+                                  loadingBuilder: (context, child, progress) =>
+                                      progress == null
+                                      ? child
+                                      : SizedBox(
+                                          height: 220,
+                                          child: Center(
+                                            child: CircularProgressIndicator(
+                                              color: palette.blue,
+                                              value:
+                                                  progress.expectedTotalBytes ==
+                                                      null
+                                                  ? null
+                                                  : progress.cumulativeBytesLoaded /
+                                                        progress
+                                                            .expectedTotalBytes!,
+                                            ),
+                                          ),
+                                        ),
+                                  errorBuilder: (_, _, _) => const SizedBox(
+                                    height: 220,
+                                    child: Center(
+                                      child: Text('Không thể tải hình ảnh.'),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (imageUrl != request.imageUrls.last)
+                                const SizedBox(height: 10),
+                            ],
+                          ],
+                        ),
                 ),
                 const SizedBox(height: 22),
                 const RenterGroupTitle(
@@ -178,19 +221,18 @@ class _Timeline extends StatelessWidget {
       ('Đã gửi yêu cầu', request.createdAt, true),
       (
         'Đang xử lý',
-        request.status == RepairStatus.inProgress ||
-                request.status == RepairStatus.completed
-            ? request.updatedAt
-            : null,
+        request.status == RepairStatus.inProgress ? request.updatedAt : null,
         request.status == RepairStatus.inProgress ||
             request.status == RepairStatus.completed,
       ),
       if (request.status == RepairStatus.rejected)
         ('Đã từ chối', request.updatedAt, true)
+      else if (request.status == RepairStatus.cancelled)
+        ('Người thuê đã hủy', request.updatedAt, true)
       else
         (
           'Đã hoàn thành',
-          request.status == RepairStatus.completed ? request.updatedAt : null,
+          request.status == RepairStatus.completed ? request.completedAt : null,
           request.status == RepairStatus.completed,
         ),
     ];
@@ -251,24 +293,43 @@ class _Actions extends StatelessWidget {
     required String success,
   }) async {
     final cubit = context.read<OwnerMaintenanceDetailCubit>();
-    final ok = await showDialog<bool>(
+    final noteController = TextEditingController();
+    final note = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: Text(message),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(message),
+            const SizedBox(height: 14),
+            TextField(
+              controller: noteController,
+              maxLength: 500,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú xử lý (không bắt buộc)',
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop(),
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(context).pop(noteController.text),
             child: const Text('Xác nhận'),
           ),
         ],
       ),
     );
-    if (ok == true) cubit.changeStatus(status, success);
+    noteController.dispose();
+    if (note != null) {
+      cubit.changeStatus(status, success, resolutionNote: note);
+    }
   }
 
   @override

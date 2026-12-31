@@ -11,10 +11,10 @@ class ManagerScopedServiceRepository implements ServiceRepository {
 
   @override
   Future<ServiceCatalog> getCatalog() async {
-    _access.require(ManagerPermission.bills);
+    _access.require(ManagerPermission.services);
     final catalog = await _inner.getCatalog();
     final properties = catalog.properties
-        .where((property) => property.id == _access.propertyId)
+        .where((property) => _access.owns(property.id))
         .toList();
     final roomIds = {
       for (final property in properties)
@@ -30,7 +30,7 @@ class ManagerScopedServiceRepository implements ServiceRepository {
 
   @override
   Future<ServiceItem?> getService(String serviceId) async {
-    _access.require(ManagerPermission.bills);
+    _access.require(ManagerPermission.services);
     final service = await _inner.getService(serviceId);
     if (service == null) return null;
     final roomIds = await _assignedRoomIds();
@@ -39,7 +39,7 @@ class ManagerScopedServiceRepository implements ServiceRepository {
 
   @override
   Future<ServiceItem> saveService(ServiceItem service) async {
-    _access.require(ManagerPermission.bills);
+    _access.require(ManagerPermission.services);
     if (service.scopeType == ServiceScopeType.entireSystem) {
       throw StateError('Manager không thể áp dụng dịch vụ toàn hệ thống.');
     }
@@ -47,12 +47,12 @@ class ManagerScopedServiceRepository implements ServiceRepository {
     final catalog = await _inner.getCatalog();
     final rooms = {
       for (final property in catalog.properties)
-        if (property.id == _access.propertyId)
+        if (_access.owns(property.id))
           for (final room in property.rooms) room.id,
     };
     if (service.scopeType == ServiceScopeType.selectedProperties &&
         (service.propertyIds.isEmpty ||
-            service.propertyIds.any((id) => id != _access.propertyId))) {
+            service.propertyIds.any((id) => !_access.owns(id)))) {
       throw StateError('Dịch vụ chỉ được áp dụng trong nhà trọ được giao.');
     }
     if (service.scopeType == ServiceScopeType.selectedRooms &&
@@ -71,11 +71,17 @@ class ManagerScopedServiceRepository implements ServiceRepository {
     return _inner.setStatus(serviceId, status);
   }
 
+  @override
+  Future<String> removeOrArchiveService(String serviceId) async {
+    _access.require(ManagerPermission.services);
+    throw StateError('Manager không được xóa hoặc lưu trữ dịch vụ Owner.');
+  }
+
   Future<Set<String>> _assignedRoomIds() async {
     final catalog = await _inner.getCatalog();
     return {
       for (final property in catalog.properties)
-        if (property.id == _access.propertyId)
+        if (_access.owns(property.id))
           for (final room in property.rooms) room.id,
     };
   }
@@ -83,9 +89,9 @@ class ManagerScopedServiceRepository implements ServiceRepository {
   bool _appliesToAssignment(ServiceItem service, Set<String> roomIds) =>
       switch (service.scopeType) {
         ServiceScopeType.entireSystem => true,
-        ServiceScopeType.selectedProperties => service.propertyIds.contains(
-          _access.propertyId,
-        ),
+        ServiceScopeType.selectedProperties =>
+          service.propertyIds.contains(_access.propertyId) ||
+              service.propertyIds.any(_access.owns),
         ServiceScopeType.selectedRooms => service.roomIds.any(roomIds.contains),
       };
 }

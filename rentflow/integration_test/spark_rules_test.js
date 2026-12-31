@@ -54,12 +54,6 @@ function registration(user, overrides = {}) {
   return [
     write(`Users/${uid}`, profile),
     write(`AuthUidMappings/${uid}`, { user_document_id: string(uid), user_id: string(uid) }),
-    write(`Tenants/${uid}`, {
-      tenant_id: string(uid), user_id: string(uid), full_name: string('Tenant Test'),
-      email: string(user.email), phone_number: string('0900000000'),
-      identity_info: { mapValue: {} }, link_status: string('PENDING'),
-      linked_at: nil, linked_by: nil,
-    }),
     write(`AuthEmailReservations/${user.email.toLowerCase()}`, { firebase_uid: string(uid) }),
   ];
 }
@@ -69,7 +63,6 @@ function ownerRegistration(user, overrides = {}) {
     full_name: string('Owner Test'), phone_number: string(''),
     role: string('OWNER'), ...overrides,
   });
-  writes.splice(2, 1);
   return writes;
 }
 
@@ -97,7 +90,7 @@ before(async () => {
 });
 after(async () => deleteApp(app));
 
-test('verified tenant creates all documents atomically and retry cannot duplicate', async () => {
+test('verified tenant creates account and auth mapping without a rental profile', async () => {
   const user = await account('tenant-spark@example.invalid');
   const results = await Promise.all([
     commit(user.token, registration(user)),
@@ -105,15 +98,13 @@ test('verified tenant creates all documents atomically and retry cannot duplicat
   ]);
   assert.equal(results.filter((r) => r.status === 200).length, 1);
   assert.ok(results.some((r) => r.status === 403 || r.status === 409));
-  const [profile, mapping, tenant, reservation] = await Promise.all([
+  const [profile, mapping, reservation] = await Promise.all([
     db.doc(`Users/${user.uid}`).get(), db.doc(`AuthUidMappings/${user.uid}`).get(),
-    db.doc(`Tenants/${user.uid}`).get(),
     db.doc(`AuthEmailReservations/${user.email.toLowerCase()}`).get(),
   ]);
   assert.equal(profile.get('role'), 'TENANT');
   assert.equal(mapping.get('user_document_id'), profile.id);
-  assert.equal(tenant.get('user_id'), profile.id);
-  assert.equal(tenant.get('link_status'), 'PENDING');
+  assert.equal((await db.doc(`Tenants/${user.uid}`).get()).exists, false);
   assert.equal(reservation.get('firebase_uid'), user.uid);
 });
 
@@ -167,7 +158,7 @@ test('owner registration requires activation, verified identity and a complete c
   forgedMapping[1].update.fields.user_document_id = string('another-user');
   assert.equal((await commit(user.token, forgedMapping)).status, 403);
   assert.equal((await commit(user.token, [
-    ...ownerRegistration(user), registration(user)[2],
+    ...ownerRegistration(user), write(`Tenants/${user.uid}`, { tenant_id: string(user.uid), user_id: string(user.uid) }),
   ])).status, 403);
   const legacy = await account('owner-legacy@example.invalid');
   await db.doc(`AuthEmailReservations/${legacy.email.toLowerCase()}`).set({ legacy: true });
@@ -247,20 +238,17 @@ test('unverified email, forged owner, partial batch and tenant linkage are denie
   assert.equal((await commit(unverified.token, registration(unverified))).status, 403);
   const user = await account('attacker-spark@example.invalid');
   assert.equal((await commit(user.token, registration(user, { role: string('OWNER') }))).status, 403);
-  assert.equal((await commit(user.token, registration(user).slice(0, 3))).status, 403);
+  assert.equal((await commit(user.token, registration(user).slice(0, 2))).status, 403);
   const forged = registration(user);
-  forged[2].update.fields.link_status = string('LINKED');
+  forged.push(write(`Tenants/${user.uid}`, { tenant_id: string(user.uid), user_id: string(user.uid) }));
   assert.equal((await commit(user.token, forged)).status, 403);
   const forgedMapping = registration(user);
   forgedMapping[1].update.fields.user_document_id = string('another-user');
   assert.equal((await commit(user.token, forgedMapping)).status, 403);
-  const forgedTenant = registration(user);
-  forgedTenant[2].update.fields.user_id = string('another-user');
-  assert.equal((await commit(user.token, forgedTenant)).status, 403);
   const extraField = registration(user);
   extraField[0].update.fields.is_admin = { booleanValue: true };
   assert.equal((await commit(user.token, extraField)).status, 403);
-  assert.equal((await commit(user.token, [registration(user)[3]])).status, 403);
+  assert.equal((await commit(user.token, [registration(user)[2]])).status, 403);
   assert.equal((await commit(user.token, registration(user, {
     firebase_uid: string('another-user'),
   }))).status, 403);
@@ -273,17 +261,14 @@ test('unverified email, forged owner, partial batch and tenant linkage are denie
   assert.equal((await db.doc(`Users/${user.uid}`).get()).exists, false);
 });
 
-test('registration is locked without administrator activation', async () => {
+test('tenant registration remains available without owner-registration activation', async () => {
   const user = await account('closed-spark@example.invalid');
   await db.doc('AuthRegistrationSettings/tenant').delete();
-  assert.equal((await commit(user.token, registration(user))).status, 403);
+  assert.equal((await commit(user.token, registration(user))).status, 200);
   await db.doc('AuthRegistrationSettings/tenant').set({ enabled: false });
-  try {
-    assert.equal((await commit(user.token, registration(user))).status, 403);
-    assert.equal((await db.doc(`Users/${user.uid}`).get()).exists, false);
-  } finally {
-    await db.doc('AuthRegistrationSettings/tenant').set({ enabled: true });
-  }
+  const second = await account('closed-spark-2@example.invalid');
+  assert.equal((await commit(second.token, registration(second))).status, 200);
+  await db.doc('AuthRegistrationSettings/tenant').set({ enabled: true });
 });
 
 test('clients cannot modify role or read and write other users', async () => {
@@ -328,6 +313,7 @@ test('clients cannot modify role or read and write other users', async () => {
 });
 
 test('active owners can access only their properties and rooms and cannot delete them', async () => {
+  const contractRules = process.env.CONTRACT_RULES === '1';
   const first = await account('property-owner-first@example.invalid');
   const second = await account('property-owner-second@example.invalid');
   const tenant = await account('property-tenant@example.invalid');
@@ -342,15 +328,28 @@ test('active owners can access only their properties and rooms and cannot delete
   const room = (id) => ({
     property_id: string(id), room_number: string('A01'), area: { integerValue: '30' },
     base_rent: { integerValue: '1000' }, room_status: string('AVAILABLE'),
-    note: string(''), floor: { integerValue: '1' }, room_type: string('Studio'),
+    note: string(''),
+    ...(!contractRules ? { floor: { integerValue: '1' }, room_type: string('Studio') } : {}),
   });
+  const roomWrites = (roomId, propertyId, owner) => {
+    const writes = [write(`Rooms/${roomId}`, room(propertyId))];
+    if (contractRules) writes.push({
+      update: { name: `${root}/ContractRoomLocks/${roomId}`, fields: {
+        owner_id: string(owner.uid), property_id: string(propertyId),
+        room_id: string(roomId), contract_id: nil,
+      } },
+      currentDocument: { exists: false },
+      updateTransforms: [{ fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' }],
+    });
+    return writes;
+  };
   assert.equal((await commit(first.token, [write('Properties/first-house', property(first))])).status, 200);
   assert.equal((await commit(second.token, [write('Properties/second-house', property(second))])).status, 200);
   assert.equal((await commit(first.token, [write('Properties/forged-house', property(second))])).status, 403);
   assert.equal((await commit(tenant.token, [write('Properties/tenant-house', property(tenant))])).status, 403);
-  assert.equal((await commit(first.token, [write('Rooms/first-room', room('first-house'))])).status, 200);
-  assert.equal((await commit(first.token, [write('Rooms/forged-room', room('second-house'))])).status, 403);
-  assert.equal((await commit(second.token, [write('Rooms/second-room', room('second-house'))])).status, 200);
+  assert.equal((await commit(first.token, roomWrites('first-room', 'first-house', first))).status, 200);
+  assert.equal((await commit(first.token, roomWrites('forged-room', 'second-house', first))).status, 403);
+  assert.equal((await commit(second.token, roomWrites('second-room', 'second-house', second))).status, 200);
   const read = (user, path) => fetch(
     `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/${root}/${path}`,
     { headers: { Authorization: `Bearer ${user.token}` } },

@@ -45,20 +45,13 @@ class _TenantMaintenanceCreatePageState
   String get _tenantId => context.read<AuthCubit>().currentUser!.id;
 
   Future<void> _pick() async {
-    final cubit = context.read<TenantMaintenanceCubit>();
-    final messenger = ScaffoldMessenger.of(context);
-    final room =
-        MaintenanceRequestDraft.maxImages - cubit.state.imagePaths.length;
-    try {
-      final paths = await widget.pickImages(room);
-      cubit.addImages(paths);
-    } catch (_) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Không thể truy cập thư viện ảnh.')),
-        );
-    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Đính kèm ảnh chưa khả dụng vì ứng dụng chưa có nơi lưu trữ ảnh.'),
+        ),
+      );
   }
 
   void _onState(BuildContext context, MaintenanceFormState state) {
@@ -305,7 +298,9 @@ class _TenantMaintenanceCreatePageState
           DropdownMenuItem(
             value: room.id,
             child: Text(
-              '${room.code} · ${room.propertyName}',
+              room.propertyName.isEmpty
+                  ? room.code
+                  : '${room.code} · ${room.propertyName}',
               overflow: TextOverflow.ellipsis,
             ),
           ),

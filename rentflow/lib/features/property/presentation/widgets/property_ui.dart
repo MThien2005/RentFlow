@@ -9,6 +9,7 @@ class PropertyPhoto extends StatelessWidget {
     required this.width,
     required this.height,
     this.borderRadius = 14,
+    this.fit = BoxFit.cover,
     super.key,
   });
 
@@ -16,29 +17,48 @@ class PropertyPhoto extends StatelessWidget {
   final double width;
   final double height;
   final double borderRadius;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: Image.asset(
-        asset,
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => SizedBox(
-          width: width,
-          height: height,
-          child: ColoredBox(
-            color: RoomPalette.of(context).surfaceRaised,
-            child: Icon(
-              Icons.apartment_rounded,
-              color: RoomPalette.of(context).muted,
-              size: 32,
-            ),
-          ),
+    Widget placeholder(
+      BuildContext context,
+      Object error,
+      StackTrace? stackTrace,
+    ) => SizedBox(
+      width: width,
+      height: height,
+      child: ColoredBox(
+        color: RoomPalette.of(context).surfaceRaised,
+        child: Icon(
+          Icons.apartment_rounded,
+          color: RoomPalette.of(context).muted,
+          size: 32,
         ),
       ),
+    );
+    final uri = Uri.tryParse(asset);
+    final isNetwork =
+        uri != null &&
+        uri.hasAuthority &&
+        (uri.scheme == 'https' || uri.scheme == 'http');
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: isNetwork
+          ? Image.network(
+              asset,
+              width: width,
+              height: height,
+              fit: fit,
+              errorBuilder: placeholder,
+            )
+          : Image.asset(
+              asset,
+              width: width,
+              height: height,
+              fit: fit,
+              errorBuilder: placeholder,
+            ),
     );
   }
 }

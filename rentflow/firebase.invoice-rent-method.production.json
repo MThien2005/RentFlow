@@ -1,0 +1,3 @@
+{
+  "firestore": { "rules": "firestore.invoice-rent-method.proposed.rules" }
+}

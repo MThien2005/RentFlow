@@ -102,6 +102,7 @@ class ServiceItem {
     required this.propertyIds,
     required this.roomIds,
     required this.invoicesCalculated,
+    this.activeRoomCount,
   });
 
   final String id;
@@ -114,9 +115,11 @@ class ServiceItem {
   final ServiceScopeType scopeType;
   final List<String> propertyIds;
   final List<String> roomIds;
-  final int invoicesCalculated;
+  final int? invoicesCalculated;
+  final int? activeRoomCount;
 
   ServiceItem copyWith({
+    String? id,
     String? name,
     ServiceBillingType? billingType,
     int? priceVnd,
@@ -127,9 +130,10 @@ class ServiceItem {
     List<String>? propertyIds,
     List<String>? roomIds,
     int? invoicesCalculated,
+    int? activeRoomCount,
   }) {
     return ServiceItem(
-      id: id,
+      id: id ?? this.id,
       name: name ?? this.name,
       billingType: billingType ?? this.billingType,
       priceVnd: priceVnd ?? this.priceVnd,
@@ -140,6 +144,7 @@ class ServiceItem {
       propertyIds: propertyIds ?? this.propertyIds,
       roomIds: roomIds ?? this.roomIds,
       invoicesCalculated: invoicesCalculated ?? this.invoicesCalculated,
+      activeRoomCount: activeRoomCount ?? this.activeRoomCount,
     );
   }
 }

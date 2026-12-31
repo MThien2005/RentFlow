@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rentflow/app/theme/app_theme.dart';
 import 'package:rentflow/app/theme/app_theme_cubit.dart';
 import 'package:rentflow/features/auth/data/repositories/mock_auth_repository.dart';
+import 'package:rentflow/features/dashboard_owner/data/repositories/mock_owner_dashboard_repository.dart';
 import 'package:rentflow/features/auth/domain/entities/auth_user.dart';
 import 'package:rentflow/features/auth/domain/repositories/auth_repository.dart';
 import 'package:rentflow/features/auth/domain/usecases/sign_in_with_credentials.dart';
@@ -49,7 +50,9 @@ void main() {
     await tester.pumpWidget(
       MyApp(
         authRepository: MockAuthRepository(),
+        ownerDashboardRepository: MockOwnerDashboardRepository(),
         propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
         restoreSession: false,
       ),
     );
@@ -170,6 +173,7 @@ void main() {
           MyApp(
             authRepository: MockAuthRepository(),
             propertyRepositoryBuilder: mockPropertyRepository,
+            roomRepositoryBuilder: mockRoomRepository,
             restoreSession: false,
           ),
         );
@@ -201,6 +205,7 @@ void main() {
       MyApp(
         authRepository: MockAuthRepository(),
         propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
         restoreSession: false,
       ),
     );
@@ -254,7 +259,9 @@ void main() {
     await tester.pumpWidget(
       MyApp(
         authRepository: MockAuthRepository(),
+        ownerDashboardRepository: MockOwnerDashboardRepository(),
         propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
         restoreSession: false,
       ),
     );

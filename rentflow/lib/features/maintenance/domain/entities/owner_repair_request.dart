@@ -11,12 +11,18 @@ class OwnerRepairRequest {
     required this.roomCode,
     required this.propertyId,
     required this.propertyName,
-    required this.issueType,
+    this.issueType,
     required this.title,
     required this.description,
     required this.status,
     required this.createdAt,
+    this.requestCode,
+    this.tenantId,
+    this.managerId,
+    this.resolutionNote,
     this.updatedAt,
+    this.completedAt,
+    this.hasUnavailableImage = false,
     this.imageUrls = const [],
   });
 
@@ -26,22 +32,34 @@ class OwnerRepairRequest {
   final String roomCode;
   final String propertyId;
   final String propertyName;
-  final String issueType;
+  final String? issueType;
   final String title;
   final String description;
   final RepairStatus status;
   final DateTime createdAt;
+  final String? requestCode;
+  final String? tenantId;
+  final String? managerId;
+  final String? resolutionNote;
   final DateTime? updatedAt;
+  final DateTime? completedAt;
+  final bool hasUnavailableImage;
   final List<String> imageUrls;
 
-  /// `repair-0032` becomes `YC0032`.
+  /// Firestore's request_id is the canonical code when present. Mock records
+  /// keep the existing compact YC code presentation.
   String get code {
+    final persistedCode = requestCode?.trim();
+    if (persistedCode != null && persistedCode.isNotEmpty) {
+      return persistedCode;
+    }
     final digits = id.replaceAll(RegExp(r'\D'), '');
     return 'YC${digits.padLeft(4, '0')}';
   }
 
   bool get isFinished =>
-      status == RepairStatus.completed || status == RepairStatus.rejected;
+      status == RepairStatus.completed || status == RepairStatus.rejected ||
+      status == RepairStatus.cancelled;
 }
 
 class OwnerRepairDirectory {

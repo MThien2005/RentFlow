@@ -1,4 +1,4 @@
-enum RenterStatus { renting, expiring, left }
+enum RenterStatus { renting, expiring, left, archived, unknown }
 
 enum RenterGender { male, female }
 
@@ -76,6 +76,8 @@ class RenterProfile {
     required this.propertyId,
     required this.propertyName,
     required this.moveInDate,
+    this.roomCodes = const [],
+    this.propertyIds = const [],
     this.contract,
   });
 
@@ -83,8 +85,8 @@ class RenterProfile {
   final String fullName;
   final String phone;
   final String email;
-  final DateTime birthDate;
-  final RenterGender gender;
+  final DateTime? birthDate;
+  final RenterGender? gender;
   final String nationalId;
   final String hometown;
   final RenterStatus status;
@@ -92,12 +94,18 @@ class RenterProfile {
   final String roomCode;
   final String propertyId;
   final String propertyName;
-  final DateTime moveInDate;
+  final DateTime? moveInDate;
+  final List<String> roomCodes;
+  final List<String> propertyIds;
   final RenterContract? contract;
 
-  String get roomLabel => '$roomCode · $propertyName';
+  String get roomLabel => roomCode.isEmpty || propertyName.isEmpty
+      ? 'Chưa cập nhật'
+      : '$roomCode · $propertyName';
 
-  int get age {
+  int? get age {
+    final birthDate = this.birthDate;
+    if (birthDate == null) return null;
     final now = DateTime.now();
     var years = now.year - birthDate.year;
     final hadBirthday =
@@ -178,8 +186,8 @@ class RenterDraft {
   final String fullName;
   final String phone;
   final String email;
-  final DateTime birthDate;
-  final RenterGender gender;
+  final DateTime? birthDate;
+  final RenterGender? gender;
   final String nationalId;
   final String hometown;
   final String? roomId;

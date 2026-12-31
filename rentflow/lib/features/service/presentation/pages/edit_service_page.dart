@@ -32,7 +32,7 @@ class EditServicePage extends StatelessWidget {
           buttonLabel: 'Lưu thay đổi',
           showStepIndicator: false,
           initialService: service,
-          onBack: () => Navigator.of(context).maybePop(),
+          onBack: () => Navigator.of(context).maybePop<void>(),
           onSubmit: (draft) async {
             try {
               await context.read<ServiceCubit>().updateService(
@@ -45,7 +45,7 @@ class EditServicePage extends StatelessWidget {
                 ),
               );
               if (!context.mounted) return;
-              Navigator.of(context).pop();
+              Navigator.of(context).pop<void>();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Đã cập nhật dịch vụ.')),
               );

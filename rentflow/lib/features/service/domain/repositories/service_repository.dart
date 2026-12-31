@@ -8,4 +8,5 @@ abstract interface class ServiceRepository {
   Future<ServiceItem> saveService(ServiceItem service);
 
   Future<ServiceItem> setStatus(String serviceId, ServiceStatus status);
+  Future<String> removeOrArchiveService(String serviceId);
 }

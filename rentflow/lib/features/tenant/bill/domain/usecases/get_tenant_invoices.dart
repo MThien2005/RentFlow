@@ -7,4 +7,7 @@ class GetTenantInvoices {
 
   Future<List<TenantBillInvoice>> call(String tenantId) =>
       _repository.getInvoices(tenantId);
+
+  Stream<List<TenantBillInvoice>> watch(String tenantId) =>
+      _repository.watchInvoices(tenantId);
 }

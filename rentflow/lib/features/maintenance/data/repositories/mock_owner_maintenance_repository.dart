@@ -35,7 +35,11 @@ class MockOwnerMaintenanceRepository implements OwnerMaintenanceRepository {
   }
 
   @override
-  Future<void> updateStatus(String requestId, RepairStatus status) async {
+  Future<void> updateStatus(
+    String requestId,
+    RepairStatus status, {
+    String resolutionNote = '',
+  }) async {
     try {
       await _roomRepository.updateRepairStatus(requestId, status);
     } on StateError catch (error) {

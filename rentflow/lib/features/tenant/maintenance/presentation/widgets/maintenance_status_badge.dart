@@ -8,6 +8,7 @@ extension MaintenanceStatusUi on MaintenanceStatus {
     MaintenanceStatus.processing => 'Đang xử lý',
     MaintenanceStatus.completed => 'Đã hoàn thành',
     MaintenanceStatus.rejected => 'Đã từ chối',
+    MaintenanceStatus.cancelled => 'Đã hủy',
   };
 
   Color color(bool dark) => switch (this) {
@@ -17,6 +18,8 @@ extension MaintenanceStatusUi on MaintenanceStatus {
       dark ? const Color(0xFF2EE59D) : const Color(0xFF087D5B),
     MaintenanceStatus.rejected =>
       dark ? const Color(0xFFFF6B6B) : const Color(0xFFC62828),
+    MaintenanceStatus.cancelled =>
+      dark ? const Color(0xFF9CA3AF) : const Color(0xFF596273),
   };
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/renter_records.dart';
 import '../../domain/usecases/get_renter_detail.dart';
+import '../../domain/usecases/remove_renter_profile.dart';
 
 sealed class RenterDetailState {
   const RenterDetailState();
@@ -24,9 +25,20 @@ final class RenterDetailLoaded extends RenterDetailState {
 }
 
 class RenterDetailCubit extends Cubit<RenterDetailState> {
-  RenterDetailCubit(this._getDetail) : super(const RenterDetailLoading());
+  RenterDetailCubit(this._getDetail, {RemoveRenterProfile? removeProfile})
+    : _removeProfile = removeProfile,
+      super(const RenterDetailLoading());
 
   final GetRenterDetail _getDetail;
+  final RemoveRenterProfile? _removeProfile;
+
+  Future<String> removeOrArchive(String renterId) {
+    final removeProfile = _removeProfile;
+    if (removeProfile == null) {
+      throw StateError('Thao tác hồ sơ không được cấu hình.');
+    }
+    return removeProfile(renterId);
+  }
 
   Future<void> load(String renterId) async {
     try {

@@ -31,46 +31,55 @@ class TenantBillListPage extends StatelessWidget {
           ),
         ),
       ),
-      body: SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TenantBanner(
-                  child: SizedBox(
-                    height:
-                        kToolbarHeight +
-                        MediaQuery.viewPaddingOf(context).top +
-                        110,
+      body: RefreshIndicator(
+        onRefresh: () async {
+          final tenantId = context.read<AuthCubit>().currentUser?.id;
+          if (tenantId != null) {
+            await context.read<TenantBillCubit>().watch(tenantId);
+          }
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TenantBanner(
+                    child: SizedBox(
+                      height:
+                          kToolbarHeight +
+                          MediaQuery.viewPaddingOf(context).top +
+                          110,
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  child: BlocBuilder<TenantBillCubit, TenantBillState>(
-                    builder: (context, state) => switch (state) {
-                      TenantBillLoading() => const Padding(
-                        padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                      TenantBillFailure() => Column(
-                        children: [
-                          const Text('Không thể tải danh sách hóa đơn.'),
-                          TextButton(
-                            onPressed: () =>
-                                context.read<TenantBillCubit>().load(
-                                  context.read<AuthCubit>().currentUser!.id,
-                                ),
-                            child: const Text('Thử lại'),
-                          ),
-                        ],
-                      ),
-                      TenantBillLoaded() => _loaded(context, state),
-                    },
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    child: BlocBuilder<TenantBillCubit, TenantBillState>(
+                      builder: (context, state) => switch (state) {
+                        TenantBillLoading() => const Padding(
+                          padding: EdgeInsets.all(40),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                        TenantBillFailure() => Column(
+                          children: [
+                            const Text('Không thể tải danh sách hóa đơn.'),
+                            TextButton(
+                              onPressed: () =>
+                                  context.read<TenantBillCubit>().watch(
+                                    context.read<AuthCubit>().currentUser!.id,
+                                  ),
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
+                        TenantBillLoaded() => _loaded(context, state),
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

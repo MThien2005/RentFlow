@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/router/app_routes.dart';
@@ -55,6 +56,10 @@ class _ManagerFormPageState extends State<ManagerFormPage> {
       if (state.mode == ManagerFormMode.editInfo) {
         _save(cubit, 'Lưu thay đổi thông tin quản lý viên?');
       } else {
+        if (state.draft.assignedPropertyIds.isEmpty) {
+          cubit.showError('Chọn ít nhất một nhà trọ được phân công.');
+          return;
+        }
         cubit.goTo(ManagerFormStep.permissions);
       }
     } else if (state.step == ManagerFormStep.permissions) {
@@ -81,15 +86,28 @@ class _ManagerFormPageState extends State<ManagerFormPage> {
     final navigator = Navigator.of(context);
     final saved = state.saved!;
     if (state.mode == ManagerFormMode.create) {
+      final code = saved.activationCode;
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
-            'Đã lưu phân công. Tài khoản đăng nhập chưa được tạo '
-            '(Firebase chưa kết nối) nên quản lý viên ở trạng thái Chờ kích hoạt.',
+            'Đã tạo lời mời kích hoạt. Gửi mã này cho nhân viên; mã hết hạn sau 7 ngày.',
           ),
-          duration: Duration(seconds: 6),
+          duration: Duration(seconds: 12),
         ),
       );
+      if (code != null && code.isNotEmpty) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: SelectableText('Mã kích hoạt: $code'),
+            duration: const Duration(minutes: 2),
+            action: SnackBarAction(
+              label: 'Sao chép',
+              onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+            ),
+          ),
+        );
+      }
       navigator.pushReplacementNamed(
         AppRoutes.managerDetails,
         arguments: saved.id,
@@ -330,24 +348,57 @@ class _ManagerFormPageState extends State<ManagerFormPage> {
               icon: Icons.apartment_rounded,
               title: 'Phân công quản lý',
             ),
-            DropdownButtonFormField<String>(
-              initialValue: state.draft.propertyId,
-              isExpanded: true,
-              dropdownColor: palette.surface,
-              style: TextStyle(color: palette.text),
-              decoration: _decoration(
-                palette,
-                'Nhà trọ được quản lý *',
-                Icons.home_work_outlined,
+            RoomPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Nhà trọ được quản lý *',
+                    style: TextStyle(
+                      color: palette.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Có thể phân công nhiều nhà trọ. Quyền nghiệp vụ áp dụng trong phạm vi đã chọn.',
+                    style: TextStyle(color: palette.secondary),
+                  ),
+                  for (final property in state.properties)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      activeColor: palette.blue,
+                      checkColor: palette.text,
+                      title: Text(
+                        property.name,
+                        style: TextStyle(color: palette.text),
+                      ),
+                      value: state.draft.assignedPropertyIds.contains(
+                        property.id,
+                      ),
+                      onChanged: (selected) {
+                        final next = Set<String>.of(
+                          state.draft.assignedPropertyIds,
+                        );
+                        selected == true
+                            ? next.add(property.id)
+                            : next.remove(property.id);
+                        cubit.updateDraft(
+                          state.draft.copyWith(
+                            propertyIds: next,
+                            propertyId: next.firstOrNull ?? '',
+                          ),
+                        );
+                      },
+                    ),
+                  if (state.properties.isEmpty)
+                    Text(
+                      'Bạn chưa có nhà trọ để phân công.',
+                      style: TextStyle(color: palette.secondary),
+                    ),
+                ],
               ),
-              items: [
-                for (final p in state.properties)
-                  DropdownMenuItem(value: p.id, child: Text(p.name)),
-              ],
-              validator: (v) =>
-                  v == null ? 'Chọn nhà trọ được phân công' : null,
-              onChanged: (v) =>
-                  cubit.updateDraft(state.draft.copyWith(propertyId: v)),
             ),
           ],
         ],
@@ -420,7 +471,15 @@ class _ManagerFormPageState extends State<ManagerFormPage> {
             RenterInfoRow(
               icon: Icons.apartment_rounded,
               label: 'Nhà trọ',
-              value: state.propertyName,
+              value: draft.assignedPropertyIds.isEmpty
+                  ? 'Chưa chọn'
+                  : state.properties
+                        .where(
+                          (property) =>
+                              draft.assignedPropertyIds.contains(property.id),
+                        )
+                        .map((property) => property.name)
+                        .join(', '),
             ),
             RenterInfoRow(
               icon: Icons.shield_outlined,
@@ -433,8 +492,7 @@ class _ManagerFormPageState extends State<ManagerFormPage> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Lưu ý: tài khoản đăng nhập chưa được tạo vì Firebase Authentication '
-          'chưa kết nối. Quản lý viên sẽ ở trạng thái "Chờ kích hoạt".',
+          'Lời mời cần được kích hoạt bằng email đã xác minh trước ngày hết hạn.',
           style: Theme.of(
             context,
           ).textTheme.bodySmall?.copyWith(color: palette.amber),

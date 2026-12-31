@@ -5,5 +5,9 @@ abstract interface class OwnerMaintenanceRepository {
 
   Future<OwnerRepairRequest?> getRequest(String requestId);
 
-  Future<void> updateStatus(String requestId, RepairStatus status);
+  Future<void> updateStatus(
+    String requestId,
+    RepairStatus status, {
+    String resolutionNote = '',
+  });
 }

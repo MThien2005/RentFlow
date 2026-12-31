@@ -1,0 +1,7 @@
+{
+  "project": "rentflow-2026",
+  "rulesetName": "projects/rentflow-2026/rulesets/e5d436f6-f0d4-41c4-8f07-a028288c1e76",
+  "sha256": "34bb20cab565905a9bcc92bd19053c9760b0e41cc49fc13fa842387d840c3ea9",
+  "sourceFile": "docs/firebase/backups/firestore-production-baseline-e5d436f6-f0d4-41c4-8f07-a028288c1e76.rules",
+  "verifiedAt": "2026-12-17T14:34:00.594Z"
+}

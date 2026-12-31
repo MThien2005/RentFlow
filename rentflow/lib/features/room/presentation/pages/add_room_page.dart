@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/utils/vn_format.dart';
 import '../../domain/entities/room_records.dart';
 import '../bloc/room_cubit.dart';
 import '../bloc/room_state.dart';
@@ -21,6 +22,20 @@ class AddRoomPage extends StatelessWidget {
         bottom: false,
         child: BlocBuilder<RoomCubit, RoomState>(
           builder: (context, state) {
+            if (state is RoomFailure) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(state.message, textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: () => context.read<RoomCubit>().load(),
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              );
+            }
             if (state is! RoomLoaded) {
               return Center(
                 child: CircularProgressIndicator(
@@ -55,11 +70,13 @@ class _AddRoomForm extends StatefulWidget {
 class _AddRoomFormState extends State<_AddRoomForm> {
   final _formKey = GlobalKey<FormState>();
   final _roomNumberController = TextEditingController();
+  final _floorController = TextEditingController();
   final _areaController = TextEditingController();
   final _rentController = TextEditingController();
   final _noteController = TextEditingController();
   late String _propertyId;
   String _status = 'AVAILABLE';
+  bool _saving = false;
 
   @override
   void initState() {
@@ -72,6 +89,7 @@ class _AddRoomFormState extends State<_AddRoomForm> {
   @override
   void dispose() {
     _roomNumberController.dispose();
+    _floorController.dispose();
     _areaController.dispose();
     _rentController.dispose();
     _noteController.dispose();
@@ -116,6 +134,20 @@ class _AddRoomFormState extends State<_AddRoomForm> {
                               hint: 'Ví dụ: P102',
                               required: true,
                               prefixIcon: Icons.numbers_rounded,
+                              validator: validateRoomCode,
+                            ),
+                            const SizedBox(height: 12),
+                            RoomTextField(
+                              controller: _floorController,
+                              label: 'Tầng',
+                              hint: 'Ví dụ: 1',
+                              required: true,
+                              keyboardType: TextInputType.number,
+                              prefixIcon: Icons.layers_outlined,
+                              validator: validateRoomFloor,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
                             ),
                             const SizedBox(height: 12),
                             RoomTextField(
@@ -129,6 +161,7 @@ class _AddRoomFormState extends State<_AddRoomForm> {
                                     decimal: true,
                                   ),
                               prefixIcon: Icons.open_in_full_rounded,
+                              validator: validateRoomArea,
                               inputFormatters: [
                                 FilteringTextInputFormatter.allow(
                                   RegExp(r'[0-9.]'),
@@ -146,7 +179,7 @@ class _AddRoomFormState extends State<_AddRoomForm> {
                               prefixIcon: Icons.payments_outlined,
                               currency: true,
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 16),
                             DropdownButtonFormField<String>(
                               initialValue: _status,
                               decoration: roomFieldDecoration(
@@ -188,6 +221,7 @@ class _AddRoomFormState extends State<_AddRoomForm> {
                               hint: 'Nhập ghi chú (không bắt buộc)',
                               maxLines: 4,
                               prefixIcon: Icons.notes_rounded,
+                              validator: validateRoomNote,
                             ),
                           ],
                         ),
@@ -213,12 +247,14 @@ class _AddRoomFormState extends State<_AddRoomForm> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: FilledButton(
-                              onPressed: _submitPlaceholder,
+                              onPressed: _saving ? null : _submit,
                               style: FilledButton.styleFrom(
                                 backgroundColor: RoomPalette.of(context).blue,
                                 minimumSize: const Size.fromHeight(48),
                               ),
-                              child: const Text('Thêm phòng'),
+                              child: Text(
+                                _saving ? 'Đang lưu...' : 'Thêm phòng',
+                              ),
                             ),
                           ),
                         ],
@@ -234,12 +270,48 @@ class _AddRoomFormState extends State<_AddRoomForm> {
     );
   }
 
-  void _submitPlaceholder() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Giao diện mẫu — chưa lưu dữ liệu phòng trọ.'),
-      ),
-    );
+    if (!widget.properties.any((property) => property.id == _propertyId)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Vui lòng chọn nhà trọ.')));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await context.read<RoomCubit>().addRoom(
+        code: _roomNumberController.text,
+        propertyId: _propertyId,
+        floor: int.parse(_floorController.text),
+        areaSqm: double.parse(_areaController.text),
+        rentVnd: parseVndAmount(_rentController.text)!,
+        type: '',
+        status: roomStatusFromValue(_status),
+        note: _noteController.text,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on RoomCreatedRefreshFailure catch (error) {
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.of(context).pop(true);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã tạo phòng nhưng không thể tải lại danh sách: ${error.cause}. '
+              'Vui lòng tải lại, không tạo lại phòng.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể tạo phòng: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }

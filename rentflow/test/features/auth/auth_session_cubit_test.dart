@@ -16,6 +16,7 @@ class _Repository extends AuthRepository {
   bool verificationSent = false;
   bool failSignOut = false;
   bool failVerificationUnexpectedly = false;
+  String? changedPassword;
   bool verified = false;
   int completionCount = 0;
   Completer<bool>? verificationCheck;
@@ -69,9 +70,67 @@ class _Repository extends AuthRepository {
     if (failSignOut) throw const AuthFailure('Sign out failed');
     user = null;
   }
+
+  @override
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    changedPassword = '$currentPassword:$newPassword';
+  }
 }
 
 void main() {
+  test(
+    'manager can request a password change through the auth session',
+    () async {
+      final repository = _Repository()
+        ..user = const AuthUser(
+          id: 'manager-1',
+          username: 'manager@example.invalid',
+          displayName: 'Manager',
+          role: UserRole.manager,
+        );
+      final cubit = AuthCubit(
+        signIn: SignInWithCredentials(repository),
+        signOut: SignOut(repository),
+        session: ManageAuthSession(repository),
+      );
+      await cubit.start();
+
+      await cubit.changePassword('old-password', 'new-password-123');
+
+      expect(repository.changedPassword, 'old-password:new-password-123');
+      await cubit.close();
+      await repository.changes.close();
+    },
+  );
+
+  test('non-manager cannot request a manager password change', () async {
+    final repository = _Repository()
+      ..user = const AuthUser(
+        id: 'tenant-1',
+        username: 'tenant@example.invalid',
+        displayName: 'Tenant',
+        role: UserRole.tenant,
+      );
+    final cubit = AuthCubit(
+      signIn: SignInWithCredentials(repository),
+      signOut: SignOut(repository),
+      session: ManageAuthSession(repository),
+    );
+    await cubit.start();
+
+    await expectLater(
+      cubit.changePassword('old-password', 'new-password-123'),
+      throwsA(isA<AuthFailure>()),
+    );
+
+    expect(repository.changedPassword, isNull);
+    await cubit.close();
+    await repository.changes.close();
+  });
+
   test('owner registration completes only after verification', () async {
     final repository = _Repository();
     final cubit = AuthCubit(

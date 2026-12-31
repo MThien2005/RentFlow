@@ -14,9 +14,29 @@ import '../widgets/owner_metrics_grid.dart';
 import '../widgets/owner_quick_actions.dart';
 import '../widgets/owner_work_section.dart';
 import '../widgets/revenue_summary_card.dart';
+import '../../../notifications/domain/repositories/notification_repository.dart';
 
-class OwnerDashboardPage extends StatelessWidget {
+class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
+
+  @override
+  State<OwnerDashboardPage> createState() => _OwnerDashboardPageState();
+}
+
+class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  String? _requestedOwnerUid;
+
+  void _loadForOwner(AuthUser? user) {
+    if (user == null ||
+        user.role != UserRole.owner ||
+        _requestedOwnerUid == user.id) {
+      return;
+    }
+    _requestedOwnerUid = user.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<OwnerDashboardCubit>().load();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +47,7 @@ class OwnerDashboardPage extends StatelessWidget {
         final user = context.select<AuthCubit, AuthUser?>(
           (cubit) => cubit.currentUser,
         );
+        _loadForOwner(user);
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
@@ -85,13 +106,16 @@ class _DashboardContent extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverToBoxAdapter(
-            child: OwnerDashboardHeader(
-              user: user,
-              notificationCount: snapshot.unreadNotifications,
-              onNotifications: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.notifications),
-              onProfile: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.profile),
+            child: StreamBuilder<int>(
+              stream: context.read<NotificationRepository>().watchUnreadCount(),
+              builder: (context, notificationSnapshot) => OwnerDashboardHeader(
+                user: user,
+                notificationCount: notificationSnapshot.data ?? 0,
+                onNotifications: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.notifications),
+                onProfile: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.profile),
+              ),
             ),
           ),
           SliverPadding(

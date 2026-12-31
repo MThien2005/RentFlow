@@ -4,14 +4,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../app/router/app_routes.dart';
 import '../../../../assignment/domain/entities/manager_assignment.dart';
 import '../../../../assignment/domain/repositories/manager_assignment_repository.dart';
+import '../../../../notifications/domain/repositories/notification_repository.dart';
 import '../../../../renter/presentation/widgets/renter_widgets.dart';
 import '../../../../room/presentation/widgets/room_ui.dart';
 import '../../domain/entities/manager_access.dart';
-import '../../domain/usecases/resolve_manager_access.dart';
+import '../../domain/usecases/watch_manager_access.dart';
 
-/// The four bottom tabs of the Manager app. Pages opened from the dashboard
+/// The Manager bottom tabs. Pages opened from the dashboard
 /// keep the nav bar with "Trang chủ" selected.
-class ManagerBottomNavigation extends StatelessWidget {
+class ManagerBottomNavigation extends StatefulWidget {
   const ManagerBottomNavigation({required this.selectedIndex, super.key});
 
   final int selectedIndex;
@@ -21,7 +22,22 @@ class ManagerBottomNavigation extends StatelessWidget {
     AppRoutes.managerRooms,
     AppRoutes.managerNotifications,
     AppRoutes.managerAccount,
+    AppRoutes.managerMore,
   ];
+
+  @override
+  State<ManagerBottomNavigation> createState() =>
+      _ManagerBottomNavigationState();
+}
+
+class _ManagerBottomNavigationState extends State<ManagerBottomNavigation> {
+  late Stream<int> _unreadStream;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _unreadStream = context.read<NotificationRepository>().watchUnreadCount();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,47 +50,104 @@ class ManagerBottomNavigation extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: NavigationBar(
-          selectedIndex: selectedIndex,
+          selectedIndex: widget.selectedIndex,
           height: 68,
           backgroundColor: colors.surface,
           indicatorColor: colors.primary.withValues(alpha: .12),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           onDestinationSelected: (index) {
-            if (index == selectedIndex &&
-                ModalRoute.of(context)?.settings.name == _routes[index]) {
+            if (index == widget.selectedIndex &&
+                ModalRoute.of(context)?.settings.name ==
+                    ManagerBottomNavigation._routes[index]) {
               return;
             }
             Navigator.of(context).pushNamedAndRemoveUntil(
-              _routes[index],
-              (route) => index != 0 && route.settings.name == _routes[0],
+              ManagerBottomNavigation._routes[index],
+              (route) =>
+                  index != 0 &&
+                  route.settings.name == ManagerBottomNavigation._routes[0],
             );
           },
-          destinations: const [
+          destinations: [
             NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home_rounded),
               label: 'Trang chủ',
             ),
             NavigationDestination(
-              icon: Icon(Icons.bed_outlined),
-              selectedIcon: Icon(Icons.bed_rounded),
+              icon: const Icon(Icons.bed_outlined),
+              selectedIcon: const Icon(Icons.bed_rounded),
               label: 'Phòng',
             ),
             NavigationDestination(
-              icon: Icon(Icons.notifications_none_rounded),
-              selectedIcon: Icon(Icons.notifications_rounded),
+              icon: _ManagerUnreadIcon(
+                stream: _unreadStream,
+                icon: Icons.notifications_none_rounded,
+              ),
+              selectedIcon: _ManagerUnreadIcon(
+                stream: _unreadStream,
+                icon: Icons.notifications_rounded,
+              ),
               label: 'Thông báo',
             ),
             NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
+              icon: const Icon(Icons.person_outline_rounded),
+              selectedIcon: const Icon(Icons.person_rounded),
               label: 'Tài khoản',
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.grid_view_outlined),
+              selectedIcon: const Icon(Icons.grid_view_rounded),
+              label: 'Khác',
             ),
           ],
         ),
       ),
     );
   }
+}
+
+class _ManagerUnreadIcon extends StatelessWidget {
+  const _ManagerUnreadIcon({required this.stream, required this.icon});
+
+  final Stream<int> stream;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<int>(
+    stream: stream,
+    builder: (context, snapshot) {
+      final unread = snapshot.data ?? 0;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(icon),
+          if (unread > 0)
+            Positioned(
+              right: -6,
+              top: -5,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.error,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 /// Re-checks the Manager's assignment every time a Manager page opens, then
@@ -99,12 +172,12 @@ class ManagerGate extends StatefulWidget {
 }
 
 class _ManagerGateState extends State<ManagerGate> {
-  late final Future<ManagerAccessResult> _result;
+  late final Stream<ManagerAccessResult> _results;
 
   @override
   void initState() {
     super.initState();
-    _result = ResolveManagerAccess(context.read<ManagerAssignmentRepository>())(
+    _results = WatchManagerAccess(context.read<ManagerAssignmentRepository>())(
       widget.managerId,
     );
   }
@@ -112,8 +185,8 @@ class _ManagerGateState extends State<ManagerGate> {
   @override
   Widget build(BuildContext context) {
     final palette = RoomPalette.of(context);
-    return FutureBuilder<ManagerAccessResult>(
-      future: _result,
+    return StreamBuilder<ManagerAccessResult>(
+      stream: _results,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _Blocked(

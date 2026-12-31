@@ -13,12 +13,17 @@ class ManagerAccountPage extends StatelessWidget {
     required this.user,
     required this.access,
     required this.onSignOut,
+    required this.onUpdateProfile,
+    required this.onChangePassword,
     super.key,
   });
 
   final AuthUser user;
   final ManagerAccess access;
   final VoidCallback onSignOut;
+  final Future<void> Function(String fullName, String phone) onUpdateProfile;
+  final Future<void> Function(String currentPassword, String newPassword)
+  onChangePassword;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +79,18 @@ class ManagerAccountPage extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _changePassword(context),
+            icon: const Icon(Icons.lock_outline_rounded),
+            label: const Text('Đổi mật khẩu'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _editProfile(context),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Cập nhật thông tin cá nhân'),
+          ),
           const SizedBox(height: 18),
           const RenterGroupTitle(
             icon: Icons.admin_panel_settings_outlined,
@@ -109,4 +126,210 @@ class ManagerAccountPage extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _editProfile(BuildContext context) async {
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _EditManagerProfileDialog(
+        fullName: access.assignment.fullName,
+        phone: access.assignment.phone,
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    try {
+      await onUpdateProfile(result.$1, result.$2);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã cập nhật thông tin tài khoản.')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể cập nhật: $error')));
+    }
+  }
+
+  Future<void> _changePassword(BuildContext context) async {
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => const _ChangeManagerPasswordDialog(),
+    );
+    if (result == null || !context.mounted) return;
+    try {
+      await onChangePassword(result.$1, result.$2);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã đổi mật khẩu.')));
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Không thể đổi mật khẩu: $error')));
+    }
+  }
+}
+
+class _ChangeManagerPasswordDialog extends StatefulWidget {
+  const _ChangeManagerPasswordDialog();
+
+  @override
+  State<_ChangeManagerPasswordDialog> createState() =>
+      _ChangeManagerPasswordDialogState();
+}
+
+class _ChangeManagerPasswordDialogState
+    extends State<_ChangeManagerPasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Đổi mật khẩu'),
+    content: Form(
+      key: _formKey,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _passwordField(_current, 'Mật khẩu hiện tại'),
+            _passwordField(
+              _next,
+              'Mật khẩu mới',
+              validator: (value) => (value?.length ?? 0) < 8
+                  ? 'Mật khẩu mới cần ít nhất 8 ký tự.'
+                  : null,
+            ),
+            _passwordField(
+              _confirm,
+              'Nhập lại mật khẩu mới',
+              validator: (value) =>
+                  value != _next.text ? 'Mật khẩu xác nhận không khớp.' : null,
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.of(context).pop((_current.text, _next.text));
+        },
+        child: const Text('Cập nhật'),
+      ),
+    ],
+  );
+
+  Widget _passwordField(
+    TextEditingController controller,
+    String label, {
+    String? Function(String?)? validator,
+  }) => TextFormField(
+    controller: controller,
+    obscureText: true,
+    decoration: InputDecoration(labelText: label),
+    validator:
+        validator ??
+        (value) => (value?.isEmpty ?? true) ? 'Không được để trống.' : null,
+  );
+}
+
+class _EditManagerProfileDialog extends StatefulWidget {
+  const _EditManagerProfileDialog({
+    required this.fullName,
+    required this.phone,
+  });
+
+  final String fullName;
+  final String phone;
+
+  @override
+  State<_EditManagerProfileDialog> createState() =>
+      _EditManagerProfileDialogState();
+}
+
+class _EditManagerProfileDialogState extends State<_EditManagerProfileDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.fullName);
+    _phoneController = TextEditingController(text: widget.phone);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Thông tin cá nhân'),
+    content: Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            controller: _nameController,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Họ và tên'),
+            validator: (value) => (value?.trim().length ?? 0) < 2
+                ? 'Nhập họ và tên hợp lệ.'
+                : null,
+          ),
+          TextFormField(
+            controller: _phoneController,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'Số điện thoại (không bắt buộc)',
+            ),
+            validator: (value) {
+              final phone = (value ?? '').replaceAll(RegExp(r'\s'), '');
+              return phone.isEmpty || RegExp(r'^0\d{9}$').hasMatch(phone)
+                  ? null
+                  : 'Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.';
+            },
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.of(context).pop((
+            _nameController.text.trim(),
+            _phoneController.text.replaceAll(RegExp(r'\s'), ''),
+          ));
+        },
+        child: const Text('Lưu'),
+      ),
+    ],
+  );
 }

@@ -1,0 +1,11 @@
+{
+  "firestore": { "rules": "firestore.invoice-rent-method.proposed.rules" },
+  "emulators": {
+    "auth": { "port": 9399 },
+    "firestore": { "port": 8399 },
+    "hub": { "port": 4599 },
+    "logging": { "port": 4699 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

@@ -1,4 +1,5 @@
 import '../../domain/entities/room_records.dart';
+import '../../domain/entities/room_utility_billing_config.dart';
 
 class MockRoomDataSource {
   MockRoomDataSource() {
@@ -107,6 +108,9 @@ class MockRoomDataSource {
     _properties.removeAt(index);
   }
 
+  void deleteRoom(String roomId) =>
+      _rooms.removeWhere((room) => room.id == roomId);
+
   RoomRecord addRoom({
     required String code,
     required String propertyId,
@@ -114,6 +118,9 @@ class MockRoomDataSource {
     required double areaSqm,
     required int rentVnd,
     required String type,
+    RoomStatus status = RoomStatus.vacant,
+    String note = '',
+    RoomUtilityBillingConfig utilityBilling = const RoomUtilityBillingConfig(),
   }) {
     if (!_properties.any((property) => property.id == propertyId)) {
       throw StateError('Không tìm thấy nhà trọ đã chọn.');
@@ -131,8 +138,10 @@ class MockRoomDataSource {
       areaSqm: areaSqm,
       rentVnd: rentVnd,
       type: type,
-      status: RoomStatus.vacant,
+      status: status,
+      note: note,
       photoAsset: roomPhoto,
+      utilityBilling: utilityBilling,
     );
     _rooms.add(room);
     return room;
@@ -201,8 +210,16 @@ class MockRoomDataSource {
     required int electricityKwh,
     required int waterM3,
     required String note,
+    int? initialElectricityPreviousReading,
+    int? initialWaterPreviousReading,
+    DateTime? periodStart,
+    bool recordElectricity = true,
+    bool recordWater = true,
   }) {
     _requireRoom(roomId);
+    if (electricityKwh < 0 || waterM3 < 0) {
+      throw const FormatException('Chỉ số không được âm.');
+    }
     final reading = UtilityReadingRecord(
       id: _id('reading'),
       roomId: roomId,
@@ -210,6 +227,9 @@ class MockRoomDataSource {
       electricityKwh: electricityKwh,
       waterM3: waterM3,
       note: note.trim(),
+      periodStart: periodStart,
+      electricityPreviousReading: initialElectricityPreviousReading,
+      waterPreviousReading: initialWaterPreviousReading,
     );
     _utilityReadings.add(reading);
     return reading;

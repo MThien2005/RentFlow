@@ -8,9 +8,17 @@ import 'package:integration_test/integration_test.dart';
 import 'package:rentflow/app/rentflow_app.dart';
 import 'package:rentflow/app/router/app_routes.dart';
 import 'package:rentflow/core/network/firebase_environment.dart';
-import 'package:rentflow/features/auth/presentation/widgets/registration_pending_form.dart';
 import 'package:rentflow/features/dashboard_owner/presentation/pages/owner_dashboard_page.dart';
 import 'package:rentflow/features/tenant/dashboard/presentation/pages/tenant_dashboard_page.dart';
+
+const _authPort = int.fromEnvironment(
+  'FIREBASE_AUTH_EMULATOR_PORT',
+  defaultValue: 9099,
+);
+const _firestorePort = int.fromEnvironment(
+  'FIRESTORE_EMULATOR_PORT',
+  defaultValue: 8089,
+);
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -24,7 +32,7 @@ void main() {
     try {
       final request = await http.patchUrl(
         Uri.parse(
-          'http://127.0.0.1:8089/v1/projects/demo-rentflow/databases/(default)/documents/$collection/$id',
+          'http://127.0.0.1:$_firestorePort/v1/projects/demo-rentflow/databases/(default)/documents/$collection/$id',
         ),
       );
       request.headers.set('Authorization', 'Bearer owner');
@@ -47,7 +55,7 @@ void main() {
     try {
       final request = await http.postUrl(
         Uri.parse(
-          'http://127.0.0.1:8089/v1/projects/demo-rentflow/databases/(default)/documents:runQuery',
+          'http://127.0.0.1:$_firestorePort/v1/projects/demo-rentflow/databases/(default)/documents:runQuery',
         ),
       );
       request.headers.set('Authorization', 'Bearer owner');
@@ -132,7 +140,7 @@ void main() {
     try {
       final request = await http.getUrl(
         Uri.parse(
-          'http://127.0.0.1:9099/emulator/v1/projects/demo-rentflow/oobCodes',
+          'http://127.0.0.1:$_authPort/emulator/v1/projects/demo-rentflow/oobCodes',
         ),
       );
       final response = await request.close();
@@ -225,7 +233,7 @@ void main() {
     try {
       final request = await http.getUrl(
         Uri.parse(
-          'http://127.0.0.1:9099/emulator/v1/projects/demo-rentflow/oobCodes',
+          'http://127.0.0.1:$_authPort/emulator/v1/projects/demo-rentflow/oobCodes',
         ),
       );
       final response = await request.close();
@@ -282,42 +290,42 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Tenant registers and cannot open a rental dashboard', (
+  testWidgets('Tenant registers without a rental profile and can sign in', (
     tester,
   ) async {
     final uid = await register(tester, owner: false);
     for (
       var i = 0;
-      i < 30 && find.byType(TenantLinkPending).evaluate().isEmpty;
+      i < 30 && find.byType(TenantDashboardPage).evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(find.byType(TenantLinkPending), findsOneWidget);
+    expect(find.byType(TenantDashboardPage), findsOneWidget);
     final users = await queryDocuments('Users', 'firebase_uid', uid);
     expect(users, hasLength(1));
     final documentId = (users.single['name'] as String).split('/').last;
     final tenants = await queryDocuments('Tenants', 'user_id', documentId);
-    expect(tenants, hasLength(1));
-    final fields = tenants.single['fields'] as Map<String, dynamic>;
-    expect(fields['full_name']['stringValue'], 'Owner UI');
-    expect(fields['link_status']['stringValue'], 'PENDING');
+    expect(tenants, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(const RentFlowApp());
     for (
       var i = 0;
-      i < 30 && find.byType(TenantLinkPending).evaluate().isEmpty;
+      i < 30 && find.byType(TenantDashboardPage).evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(find.byType(TenantLinkPending), findsOneWidget);
-    final context = tester.element(find.byType(TenantLinkPending));
+    expect(find.byType(TenantDashboardPage), findsOneWidget);
+    final context = tester.element(find.byType(TenantDashboardPage));
     Navigator.of(context).pushNamed(AppRoutes.tenantHome);
     await tester.pumpAndSettle();
-    expect(find.byType(TenantDashboardPage), findsNothing);
-    expect(find.text('Chờ liên kết hợp đồng'), findsWidgets);
-    final pendingContext = tester.element(find.byType(TenantLinkPending).first);
+    expect(find.byType(TenantDashboardPage), findsOneWidget);
+    expect(
+      find.text('Tài khoản của bạn chưa có hồ sơ thuê được liên kết.'),
+      findsOneWidget,
+    );
+    final pendingContext = tester.element(find.byType(TenantDashboardPage));
     Navigator.of(pendingContext).pushNamed(AppRoutes.ownerDashboard);
     await tester.pumpAndSettle();
     expect(find.byType(OwnerDashboardPage), findsNothing);
@@ -336,12 +344,12 @@ void main() {
     await tester.tap(find.text('Đăng nhập'));
     for (
       var i = 0;
-      i < 30 && find.byType(TenantLinkPending).evaluate().isEmpty;
+      i < 30 && find.byType(TenantDashboardPage).evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(find.byType(TenantLinkPending), findsOneWidget);
+    expect(find.byType(TenantDashboardPage), findsOneWidget);
     expect(find.byType(OwnerDashboardPage), findsNothing);
     await auth.signOut();
     await tester.pumpAndSettle();

@@ -322,6 +322,21 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    final session = _session;
+    final user = currentUser;
+    if (session == null || user?.role != UserRole.manager) {
+      throw const AuthFailure(
+        'Không thể đổi mật khẩu trong phiên hiện tại.',
+        reason: AuthFailureReason.denied,
+      );
+    }
+    await session.changePassword(currentPassword, newPassword);
+  }
+
   void _emitFailure(AuthFailure failure) {
     if (failure.reason == AuthFailureReason.verificationRequired ||
         failure.reason == AuthFailureReason.profileMissing) {

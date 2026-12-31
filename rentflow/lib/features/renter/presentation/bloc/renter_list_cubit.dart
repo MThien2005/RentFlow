@@ -31,7 +31,12 @@ final class RenterListLoaded extends RenterListState {
   final String? propertyId;
 
   List<RenterProfile> get scoped => directory.renters
-      .where((r) => propertyId == null || r.propertyId == propertyId)
+      .where(
+        (renter) =>
+            propertyId == null ||
+            renter.propertyId == propertyId ||
+            renter.propertyIds.contains(propertyId),
+      )
       .toList();
 
   int countOf(RenterStatus? filter) => filter == null
@@ -40,12 +45,17 @@ final class RenterListLoaded extends RenterListState {
 
   List<RenterProfile> get visible {
     final text = query.trim().toLowerCase();
-    final digits = text.replaceAll(RegExp(r'\s'), '');
+    final digits = text.replaceAll(RegExp(r'\D'), '');
     return scoped.where((renter) {
+      final phone = renter.phone.replaceAll(RegExp(r'\D'), '');
+      final roomCodes = renter.roomCodes.isEmpty
+          ? [renter.roomCode]
+          : renter.roomCodes;
       final matchesText =
           text.isEmpty ||
           renter.fullName.toLowerCase().contains(text) ||
-          renter.phone.replaceAll(RegExp(r'\s'), '').contains(digits);
+          (digits.isNotEmpty && phone.contains(digits)) ||
+          roomCodes.any((roomCode) => roomCode.toLowerCase().contains(text));
       return matchesText && (status == null || renter.status == status);
     }).toList();
   }
@@ -71,17 +81,23 @@ class RenterListCubit extends Cubit<RenterListState> {
   final GetRenterDirectory _getDirectory;
 
   Future<void> load() async {
+    final RenterDirectory directory;
     try {
-      final directory = await _getDirectory();
-      final current = state;
-      emit(
-        current is RenterListLoaded
-            ? current.copyWith(directory: directory)
-            : RenterListLoaded(directory: directory),
-      );
+      directory = await _getDirectory();
     } catch (error) {
-      emit(RenterListFailure('Không thể tải danh sách người thuê: $error'));
+      if (!isClosed) {
+        emit(RenterListFailure('Không thể tải danh sách người thuê: $error'));
+      }
+      return;
     }
+
+    if (isClosed) return;
+    final current = state;
+    emit(
+      current is RenterListLoaded
+          ? current.copyWith(directory: directory)
+          : RenterListLoaded(directory: directory),
+    );
   }
 
   void search(String value) {

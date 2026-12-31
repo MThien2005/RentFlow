@@ -108,6 +108,15 @@ class _OwnerContractListPageState extends State<OwnerContractListPage> {
                       onClear: () => cubit.filterByProperty(null),
                     ),
                   ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      selected: state.archivedOnly,
+                      avatar: const Icon(Icons.archive_outlined, size: 18),
+                      label: const Text('Lịch sử lưu trữ'),
+                      onSelected: cubit.showArchived,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   OwnerFilterChips<OwnerContractState?>(
                     selected: state.state,
@@ -144,16 +153,20 @@ class _OwnerContractListPageState extends State<OwnerContractListPage> {
                           ownerContractTerm(contract),
                         ],
                         trailing: OwnerPill(
-                          label: ownerContractStateLabel(contract.stateAt(now)),
-                          color: ownerContractStateColor(
-                            palette,
-                            contract.stateAt(now),
-                          ),
+                          label: contract.archived
+                              ? 'Đã lưu trữ'
+                              : ownerContractStateLabel(contract.stateAt(now)),
+                          color: contract.archived
+                              ? palette.secondary
+                              : ownerContractStateColor(palette, contract.stateAt(now)),
                         ),
-                        onTap: () => Navigator.of(context).pushNamed(
-                          widget.detailRoute,
-                          arguments: contract.contractId,
-                        ),
+                        onTap: () async {
+                          final result = await Navigator.of(context).pushNamed(
+                            widget.detailRoute,
+                            arguments: contract.contractId,
+                          );
+                          if (result == true && context.mounted) await cubit.load();
+                        },
                       ),
                       const SizedBox(height: 10),
                     ],

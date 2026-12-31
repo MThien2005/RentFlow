@@ -244,43 +244,56 @@ class _Shortcuts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = RoomPalette.of(context);
-    final items = <(IconData, String, String, ManagerPermission, Color)>[
-      (
-        Icons.bed_outlined,
-        'Phòng',
-        AppRoutes.managerRooms,
-        ManagerPermission.rooms,
-        palette.blue,
-      ),
-      (
-        Icons.groups_outlined,
-        'Người thuê',
-        AppRoutes.managerRenters,
-        ManagerPermission.tenants,
-        palette.green,
-      ),
-      (
-        Icons.description_outlined,
-        'Hợp đồng',
-        AppRoutes.managerContracts,
-        ManagerPermission.contracts,
-        palette.blue,
-      ),
-      (
-        Icons.receipt_long_outlined,
-        'Hóa đơn',
-        AppRoutes.managerBills,
-        ManagerPermission.bills,
-        palette.cyan,
-      ),
-      (
-        Icons.build_outlined,
-        'Sửa chữa',
-        AppRoutes.managerMaintenance,
-        ManagerPermission.maintenance,
-        palette.blue,
-      ),
-    ].where((item) => access.can(item.$4)).toList();
+    final items =
+        <(IconData, String, String, ManagerPermission, Color)>[
+          (
+            Icons.bed_outlined,
+            'Phòng',
+            AppRoutes.managerRooms,
+            ManagerPermission.rooms,
+            palette.blue,
+          ),
+          (
+            Icons.groups_outlined,
+            'Người thuê',
+            AppRoutes.managerRenters,
+            ManagerPermission.tenants,
+            palette.green,
+          ),
+          (
+            Icons.description_outlined,
+            'Hợp đồng',
+            AppRoutes.managerContracts,
+            ManagerPermission.contracts,
+            palette.blue,
+          ),
+          (
+            Icons.receipt_long_outlined,
+            'Hóa đơn',
+            AppRoutes.managerBills,
+            ManagerPermission.bills,
+            palette.cyan,
+          ),
+          (
+            Icons.build_outlined,
+            'Sửa chữa',
+            AppRoutes.managerMaintenance,
+            ManagerPermission.maintenance,
+            palette.blue,
+          ),
+          (
+            Icons.tune_rounded,
+            'Dịch vụ',
+            AppRoutes.managerServices,
+            ManagerPermission.services,
+            palette.cyan,
+          ),
+        ].where((item) {
+          if (item.$4 == ManagerPermission.rooms) {
+            return access.canReadRoomRecords;
+          }
+          return access.can(item.$4);
+        }).toList();
     if (items.isEmpty) {
       return const RoomPanel(
         child: Text('Chủ nhà chưa cấp quyền chức năng nào cho bạn.'),

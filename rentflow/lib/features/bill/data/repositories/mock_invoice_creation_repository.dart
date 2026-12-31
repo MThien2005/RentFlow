@@ -3,6 +3,7 @@ import '../../../room/domain/repositories/room_repository.dart';
 import '../../../service/domain/entities/service_records.dart';
 import '../../../service/domain/repositories/service_repository.dart';
 import '../../domain/entities/invoice_creation.dart';
+import '../../domain/services/invoice_rent_calculator.dart';
 import '../../domain/repositories/invoice_creation_repository.dart';
 
 class MockInvoiceCreationRepository implements InvoiceCreationRepository {
@@ -14,10 +15,24 @@ class MockInvoiceCreationRepository implements InvoiceCreationRepository {
 
   final RoomRepository _roomRepository;
   final ServiceRepository _serviceRepository;
+  static const _rentCalculator = InvoiceRentCalculator();
+
+  @override
+  Future<void> recordUtilityReadings({
+    required String roomId,
+    required DateTime periodStart,
+    int? electricityPreviousReading,
+    int? electricityCurrentReading,
+    int? waterPreviousReading,
+    int? waterCurrentReading,
+  }) async {
+    throw StateError('Ghi chỉ số điện nước cần Firestore thật.');
+  }
 
   @override
   Future<InvoiceCreationCatalog> getCatalog({
     required String propertyId,
+    DateTime? periodStart,
   }) async {
     final inventory = await _roomRepository.getInventory();
     final rooms = [
@@ -33,7 +48,26 @@ class MockInvoiceCreationRepository implements InvoiceCreationRepository {
       return rooms.any((detail) => _appliesToRoom(service, detail.room));
     }).toList();
 
-    return InvoiceCreationCatalog(rooms: rooms, services: services);
+    return InvoiceCreationCatalog(
+      rooms: rooms,
+      services: services,
+      rentVndByRoomId: {
+        for (final detail in rooms)
+          detail.room.id:
+              detail.contract?.monthlyRentVnd ?? detail.room.rentVnd,
+      },
+      servicePricesByRoomId: {
+        for (final detail in rooms)
+          detail.room.id: {
+            for (final service in services)
+              if (_appliesToRoom(service, detail.room))
+                service.id: InvoiceServicePrice(
+                  appliedServiceId: 'mock-${service.id}-${detail.room.id}',
+                  unitPrice: service.priceVnd,
+                ),
+          },
+      },
+    );
   }
 
   @override
@@ -48,13 +82,24 @@ class MockInvoiceCreationRepository implements InvoiceCreationRepository {
     final services = {
       for (final service in catalog.services) service.id: service,
     };
+    final periodParts = request.billingPeriod.split('/');
+    final rent = _rentCalculator.calculate(
+      monthlyRent: detail.contract!.monthlyRentVnd ?? detail.room.rentVnd,
+      contractStart: detail.contract!.startDate,
+      contractEnd: detail.contract!.endDate,
+      period: DateTime(int.parse(periodParts[1]), int.parse(periodParts[0])),
+      method: request.rentCalculationMethod,
+    );
     final charges = <InvoiceChargeRecord>[
       InvoiceChargeRecord(
         type: InvoiceChargeType.rent,
-        description: 'Tiền thuê phòng',
+        description:
+            request.rentCalculationMethod == RentCalculationMethod.fullMonth
+            ? 'Tiền thuê phòng · Tính trọn tháng · ${rent.monthlyRent}/tháng'
+            : 'Tiền thuê phòng · Theo ngày thực tế · ${rent.daysCharged}/${rent.daysInPeriod} ngày · ${rent.monthlyRent} × ${rent.daysCharged} ÷ ${rent.daysInPeriod}',
         quantity: 1,
-        unitPrice: detail.room.rentVnd,
-        amount: detail.room.rentVnd,
+        unitPrice: rent.amount,
+        amount: rent.amount,
       ),
     ];
 

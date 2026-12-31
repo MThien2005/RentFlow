@@ -43,7 +43,7 @@ class ServiceScopePageArguments {
 }
 
 class _ServiceScopePageState extends State<ServiceScopePage> {
-  ServiceScopeType _scope = ServiceScopeType.selectedRooms;
+  late ServiceScopeType _scope;
   final Set<String> _selectedPropertyIds = {};
   final Set<String> _selectedRoomIds = {};
   String? _expandedPropertyId;
@@ -53,6 +53,9 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
   @override
   void initState() {
     super.initState();
+    _scope = widget.allowedScopes.contains(ServiceScopeType.selectedRooms)
+        ? ServiceScopeType.selectedRooms
+        : widget.allowedScopes.first;
     final initialRoomId = widget.initialRoomId;
     if (initialRoomId != null) _selectedRoomIds.add(initialRoomId);
   }
@@ -91,13 +94,14 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
         roomIds: _scope == ServiceScopeType.selectedRooms
             ? _selectedRoomIds.toList()
             : const [],
+        reloadAfterSave: !widget.returnToCaller,
       );
       if (!mounted) return;
       if (widget.returnToCaller) {
-        Navigator.of(context).pop(service);
+        Navigator.of(context).pop<ServiceItem>(service);
         return;
       }
-      Navigator.of(context).pushNamedAndRemoveUntil(
+      Navigator.of(context).pushNamedAndRemoveUntil<void>(
         AppRoutes.serviceComplete,
         (route) => route.settings.name == AppRoutes.services,
         arguments: service.id,
@@ -120,7 +124,9 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
         bottom: false,
         child: Column(
           children: [
-            _ScopeHeader(onBack: () => Navigator.of(context).maybePop()),
+            _ScopeHeader(
+              onBack: () => Navigator.of(context).maybePop<ServiceItem>(),
+            ),
             Expanded(
               child: BlocBuilder<ServiceCubit, ServiceState>(
                 builder: (context, state) {

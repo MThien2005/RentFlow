@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "firestore.tenant-account-separation.proposed.rules"
+  }
+}

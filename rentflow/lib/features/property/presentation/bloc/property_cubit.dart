@@ -108,9 +108,10 @@ class PropertyCubit extends Cubit<PropertyState> {
     }
   }
 
-  Future<void> deleteProperty(String propertyId) async {
-    await _repository.deleteProperty(propertyId);
+  Future<PropertyRemovalAction> deleteProperty(String propertyId) async {
+    final action = await _repository.deleteProperty(propertyId);
     await _refresh(_generation);
+    return action;
   }
 
   Future<void> _refresh(int generation) async {

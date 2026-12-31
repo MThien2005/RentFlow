@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "firestore.invoice-room-utility.proposed.rules"
+  }
+}

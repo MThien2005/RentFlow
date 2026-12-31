@@ -33,8 +33,9 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   DateTime? _birthDate;
-  TenantGender _gender = TenantGender.male;
+  TenantGender? _gender = TenantGender.male;
   String? _avatarPath;
+  bool _extendedFieldsEditable = true;
   bool _filled = false;
   bool _submitted = false;
 
@@ -53,6 +54,7 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
     _birthDate = profile.birthDate;
     _gender = profile.gender;
     _avatarPath = profile.avatarPath;
+    _extendedFieldsEditable = profile.extendedFieldsEditable;
   }
 
   Future<void> _pickAvatar() async {
@@ -84,7 +86,7 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
     setState(() => _submitted = true);
     if (UpdateTenantProfile.validateName(_name.text) != null ||
         UpdateTenantProfile.validatePhone(_phone.text) != null ||
-        _birthDate == null) {
+        (profile.extendedFieldsEditable && _birthDate == null)) {
       return;
     }
     context.read<TenantAccountCubit>().save(
@@ -189,7 +191,9 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
                       child: TenantAvatar(
                         path: _avatarPath,
                         size: 104,
-                        onCameraTap: saving ? null : _pickAvatar,
+                        onCameraTap: saving || !profile.avatarEditable
+                            ? null
+                            : _pickAvatar,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -234,18 +238,27 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
                     _label(context, Icons.cake_outlined, 'Ngày sinh', false),
                     InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: saving ? null : _pickDate,
+                      onTap: saving || !_extendedFieldsEditable
+                          ? null
+                          : _pickDate,
                       child: InputDecorator(
                         decoration: InputDecoration(
                           suffixIcon: const Icon(
                             Icons.keyboard_arrow_down_rounded,
                           ),
-                          errorText: _submitted && _birthDate == null
+                          errorText:
+                              _submitted &&
+                                  _birthDate == null &&
+                                  _extendedFieldsEditable
                               ? 'Vui lòng chọn ngày sinh.'
                               : null,
                         ),
                         child: Text(
-                          _birthDate == null ? '' : formatDate(_birthDate!),
+                          profile.birthDateConflict
+                              ? 'Thông tin không thống nhất'
+                              : _birthDate == null
+                              ? 'Chưa cập nhật'
+                              : formatDate(_birthDate!),
                           style: theme.textTheme.bodyLarge,
                         ),
                       ),
@@ -266,7 +279,7 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
                               child: _GenderOption(
                                 label: entry.$2,
                                 selected: _gender == entry.$1,
-                                onTap: saving
+                                onTap: saving || !_extendedFieldsEditable
                                     ? null
                                     : () => setState(() => _gender = entry.$1),
                               ),
@@ -274,6 +287,15 @@ class _TenantProfileEditPageState extends State<TenantProfileEditPage> {
                           ),
                       ],
                     ),
+                    if (!_extendedFieldsEditable && _gender == null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        profile.genderConflict
+                            ? 'Thông tin không thống nhất'
+                            : 'Chưa cập nhật',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ],
                 ),
               ),

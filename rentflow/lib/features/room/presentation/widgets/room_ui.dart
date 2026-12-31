@@ -86,31 +86,30 @@ class RoomPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: Image.asset(
-        asset,
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => SizedBox(
-          width: width,
-          height: height,
-          child: Builder(
-            builder: (context) {
-              final palette = RoomPalette.of(context);
-              return ColoredBox(
-                color: palette.surfaceRaised,
-                child: Icon(
-                  Icons.bedroom_parent_outlined,
-                  color: palette.muted,
-                  size: 32,
-                ),
-              );
-            },
-          ),
+    final palette = RoomPalette.of(context);
+    final placeholder = SizedBox(
+      width: width,
+      height: height,
+      child: ColoredBox(
+        color: palette.surfaceRaised,
+        child: Icon(
+          Icons.bedroom_parent_outlined,
+          color: palette.muted,
+          size: 32,
         ),
       ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: asset.isEmpty
+          ? placeholder
+          : Image.asset(
+              asset,
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => placeholder,
+            ),
     );
   }
 }

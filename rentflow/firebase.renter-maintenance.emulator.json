@@ -1,0 +1,13 @@
+{
+  "firestore": {
+    "rules": "firestore.renter-maintenance.proposed.rules"
+  },
+  "emulators": {
+    "auth": { "port": 9297 },
+    "firestore": { "port": 8297, "websocketPort": 9157 },
+    "hub": { "port": 4598 },
+    "logging": { "port": 4698 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rentflow/features/auth/data/repositories/mock_auth_repository.dart';
 import 'package:rentflow/features/manager/dashboard/presentation/pages/manager_dashboard_page.dart';
+import 'package:rentflow/features/maintenance/data/repositories/mock_owner_maintenance_repository.dart';
 import 'package:rentflow/main.dart';
 import '../../support/mock_property_injection.dart';
 
@@ -21,6 +22,11 @@ Future<void> _loginAsManager(
     MyApp(
       authRepository: MockAuthRepository(),
       propertyRepositoryBuilder: mockPropertyRepository,
+      roomRepositoryBuilder: mockRoomRepository,
+      ownerMaintenanceRepositoryBuilder: (context) =>
+          MockOwnerMaintenanceRepository(
+            roomRepository: mockRoomRepository(context),
+          ),
       restoreSession: false,
     ),
   );
