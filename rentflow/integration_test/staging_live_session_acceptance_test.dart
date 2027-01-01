@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:rentflow/app/router/app_routes.dart';
 import 'package:rentflow/core/network/firebase_environment.dart';
 import 'package:rentflow/features/contract/presentation/bloc/contract_termination_cubit.dart';
@@ -211,6 +214,9 @@ void main() {
       if (const bool.fromEnvironment('STAGING_RUN_TERMINATION_PREVIEW')) {
         await _runTerminationPreviewRouterAcceptance(tester);
       }
+      if (const bool.fromEnvironment('STAGING_RUN_CONTRACT_PDF')) {
+        await _runContractPdfRouterAcceptance(tester, activeUser.uid);
+      }
       if (const bool.fromEnvironment('STAGING_RUN_DELETE')) {
         await _runOwnerInvoiceDeletionAcceptance(tester);
       }
@@ -370,6 +376,122 @@ void main() {
     expect(FirebaseEnvironment.app.options.projectId, 'rentflow-staging-2026');
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _runContractPdfRouterAcceptance(
+  WidgetTester tester,
+  String ownerUid,
+) async {
+  expect(FirebaseEnvironment.environment, 'staging');
+  expect(FirebaseEnvironment.app.options.projectId, 'rentflow-staging-2026');
+  const contractId = String.fromEnvironment(
+    'STAGING_CONTRACT_DOCUMENT_ID',
+    defaultValue: 'rfstg_contract_paid',
+  );
+  final db = FirebaseFirestore.instanceFor(app: FirebaseEnvironment.app);
+  final contractSnapshot = await db
+      .collection('Contracts')
+      .doc(contractId)
+      .get(const GetOptions(source: Source.server));
+  final contract = contractSnapshot.data();
+  expect(contract, isNotNull);
+  expect(contract!['owner_id'], ownerUid);
+  final propertyId = contract['property_id'] as String;
+  final roomId = contract['room_id'] as String;
+  final tenantId = contract['tenant_id'] as String;
+  final reads = await Future.wait([
+    db.collection('Properties').doc(propertyId).get(),
+    db.collection('Rooms').doc(roomId).get(),
+    db.collection('Tenants').doc(tenantId).get(),
+  ]);
+  final propertyName = reads[0].data()?['property_name'] as String;
+  final roomData = reads[1].data()!;
+  final roomCode = (roomData['room_number'] ?? roomData['room_code']) as String;
+  final tenantName = reads[2].data()?['full_name'] as String;
+
+  // Seed only a synthetic local PDF template in the app sandbox. No Firestore
+  // document is created or changed by this acceptance flow.
+  final asset = await rootBundle.load(
+    'integration_test/fixtures/contract-template-synthetic.pdf',
+  );
+  final support = await getApplicationSupportDirectory();
+  final ownerKey = sha256.convert(ownerUid.codeUnits).toString();
+  final templateDirectory = Directory(
+    '${support.path}${Platform.pathSeparator}contract_templates${Platform.pathSeparator}$ownerKey',
+  );
+  await templateDirectory.create(recursive: true);
+  final templateFile = File(
+    '${templateDirectory.path}${Platform.pathSeparator}template.pdf',
+  );
+  await templateFile.writeAsBytes(
+    asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes),
+    flush: true,
+  );
+
+  final dashboardContext = tester.element(find.text('Staging Owner!'));
+  Navigator.of(dashboardContext).pushNamed(AppRoutes.contractDocuments);
+  await tester.pumpAndSettle(
+    const Duration(milliseconds: 100),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 30),
+  );
+  expect(find.text('Tải lên hợp đồng'), findsOneWidget);
+  expect(find.text('Mẫu hợp đồng PDF đã lưu trên thiết bị'), findsOneWidget);
+
+  final dropdowns = find.byType(DropdownButtonFormField<String>);
+  expect(dropdowns, findsNWidgets(3));
+  await tester.tap(dropdowns.at(0));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(propertyName).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Phòng $roomCode').last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('$contractId · $tenantName').last);
+  await tester.pumpAndSettle();
+
+  final generate = find.text('Tạo PDF hợp đồng');
+  await tester.ensureVisible(generate);
+  await tester.pumpAndSettle();
+  await tester.tap(generate);
+  await tester.pump();
+  // Give the Cubit time to enter loading before checking for a terminal state;
+  // the hosted request may finish between the tap and the first pump.
+  for (var attempt = 0; attempt < 120; attempt += 1) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    );
+    await tester.pump();
+    if (find.textContaining('Đã tạo bản PDF').evaluate().isNotEmpty ||
+        find.text('Tạo PDF hợp đồng').evaluate().isNotEmpty) {
+      break;
+    }
+  }
+  final generatedLabel = find.textContaining('Đã tạo bản PDF');
+  if (generatedLabel.evaluate().isEmpty) {
+    final visibleText = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((widget) => widget.data ?? '')
+        .where((value) => value.isNotEmpty)
+        .join(' | ');
+    fail('PDF creation did not complete successfully. Visible UI: $visibleText');
+  }
+  expect(generatedLabel, findsOneWidget);
+  expect(find.text('Tạo PDF hợp đồng'), findsNothing);
+  expect(find.text('Cập nhật bản xem trước'), findsOneWidget);
+  final preview = find.text('Xem trước, tải xuống hoặc chia sẻ');
+  await tester.ensureVisible(preview);
+  await tester.pumpAndSettle();
+  await tester.tap(preview);
+  await tester.pumpAndSettle();
+  expect(find.text('Xem trước hợp đồng PDF'), findsOneWidget);
+  expect(find.text('Mở xem trước PDF'), findsOneWidget);
+  expect(find.text('Chia sẻ / Lưu vào Tệp'), findsOneWidget);
+  expect(tester.takeException(), isNull);
+  await templateFile.delete();
 }
 
 Future<void> _runManagerNotificationDeletionAcceptance(

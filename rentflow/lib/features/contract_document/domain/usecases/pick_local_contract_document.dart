@@ -6,6 +6,12 @@ class PickLocalContractDocument {
 
   final ContractDocumentPickerRepository _repository;
 
-  Future<LocalContractDocument?> call() =>
-      _repository.pickLocalContractDocument();
+  Future<LocalContractDocument?> call({required String ownerUid}) =>
+      _repository.pickLocalContractDocument(ownerUid: ownerUid);
+
+  Future<LocalContractDocument?> loadSaved({required String ownerUid}) =>
+      _repository.loadSavedContractDocument(ownerUid: ownerUid);
+
+  Future<void> removeSaved({required String ownerUid}) =>
+      _repository.removeSavedContractDocument(ownerUid: ownerUid);
 }

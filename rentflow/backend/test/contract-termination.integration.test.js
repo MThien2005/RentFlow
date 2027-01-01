@@ -1,6 +1,11 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 const { Timestamp } = require("firebase-admin/firestore");
+const { PDFDocument } = require("pdf-lib");
+const fontkit = require("@pdf-lib/fontkit");
+const { analyzePdf } = require("../src/services/contract-document.service");
 const { after, before, test } = require("node:test");
 
 if (process.env.FIREBASE_PROJECT_ID !== "demo-rentflow" ||
@@ -56,6 +61,23 @@ async function call(path, token, method = "GET", body) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: response.status, body: await response.json() };
+}
+
+async function createContractPdfRequest(contractId, token) {
+  const document = await PDFDocument.create();
+  document.registerFontkit(fontkit);
+  const font = await document.embedFont(fs.readFileSync(path.join(__dirname, "../src/assets/RentFlowVietnamese.ttf")), { subset: true });
+  const page = document.addPage([595, 842]);
+  page.drawText("BÊN B - THÔNG TIN NGƯỜI THUÊ", { x: 48, y: 730, size: 12, font });
+  page.drawText("Họ và tên người thuê: .......................................", { x: 48, y: 690, size: 12, font });
+  page.drawText("Số phòng: .......................................", { x: 48, y: 655, size: 12, font });
+  const form = new FormData();
+  form.append("template", new Blob([await document.save()], { type: "application/pdf" }), "template.pdf");
+  return fetch(`${baseUrl}/api/contracts/${contractId}/documents/generate`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  });
 }
 
 function contractData(ownerId, roomId, tenantId, status = "ACTIVE") {
@@ -180,6 +202,29 @@ test("Owner receives a server-verified preview with paid invoice history", async
   assert.equal(result.body.data.invoices[0].status, "PAID");
   assert.equal(result.body.data.contract.ownerId, owner.uid);
   assert.equal(Object.hasOwn(result.body.data.tenant, "phone"), false);
+});
+
+test("registered contract PDF route returns contract-scoped output only to its Owner", async () => {
+  await seedContract("hybrid-pdf");
+  const before = await db.doc("Contracts/hybrid-pdf").get();
+  const response = await createContractPdfRequest("hybrid-pdf", owner.token);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /application\/pdf/);
+  assert.equal(response.headers.get("cache-control"), "no-store, private");
+  const fieldStatuses = JSON.parse(Buffer.from(
+    response.headers.get("x-rentflow-pdf-field-statuses"), "base64url",
+  ).toString("utf8"));
+  assert.equal(fieldStatuses.tenant_name, "filled");
+  assert.equal(fieldStatuses.room_code, "filled");
+  const output = Buffer.from(await response.arrayBuffer());
+  const text = (await analyzePdf(output)).items.map((item) => item.str).join(" ");
+  assert.match(text, /Demo Tenant/);
+  assert.match(text, /hybrid-pdf/);
+  assert.deepEqual((await db.doc("Contracts/hybrid-pdf").get()).data(), before.data());
+
+  assert.equal((await createContractPdfRequest("hybrid-pdf", otherOwner.token)).status, 404);
+  assert.equal((await createContractPdfRequest("hybrid-pdf", manager.token)).status, 403);
+  assert.equal((await createContractPdfRequest("hybrid-pdf", tenant.token)).status, 403);
 });
 
 test("active room rent is served through an Owner and Manager scoped Backend read", async () => {

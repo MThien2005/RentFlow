@@ -2,7 +2,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../contract/domain/entities/owner_contract.dart';
 import '../../../contract/domain/usecases/owner_contract_usecases.dart';
+import '../../domain/entities/generated_contract_pdf.dart';
 import '../../domain/entities/local_contract_document.dart';
+import '../../domain/usecases/generate_contract_pdf.dart';
 import '../../domain/usecases/pick_local_contract_document.dart';
 
 sealed class ContractDocumentState {
@@ -22,18 +24,28 @@ final class ContractDocumentFailure extends ContractDocumentState {
 final class ContractDocumentReady extends ContractDocumentState {
   const ContractDocumentReady({
     required this.directory,
+    required this.ownerUid,
     this.propertyId,
     this.roomId,
     this.contractId,
     this.localDocument,
+    this.generatedPdf,
+    this.reviewFields = const [],
+    this.overrides = const {},
+    this.isGenerating = false,
     this.fileError,
   });
 
   final OwnerContractDirectory directory;
+  final String ownerUid;
   final String? propertyId;
   final String? roomId;
   final String? contractId;
   final LocalContractDocument? localDocument;
+  final GeneratedContractPdf? generatedPdf;
+  final List<String> reviewFields;
+  final Map<String, String> overrides;
+  final bool isGenerating;
   final String? fileError;
 
   List<({String id, String code})> get rooms {
@@ -68,35 +80,60 @@ final class ContractDocumentReady extends ContractDocumentState {
     bool clearContract = false,
     LocalContractDocument? localDocument,
     bool clearDocument = false,
+    GeneratedContractPdf? generatedPdf,
+    bool clearGeneratedPdf = false,
+    List<String>? reviewFields,
+    Map<String, String>? overrides,
+    bool? isGenerating,
     String? fileError,
     bool clearFileError = false,
   }) => ContractDocumentReady(
     directory: directory,
+    ownerUid: ownerUid,
     propertyId: clearProperty ? null : propertyId ?? this.propertyId,
     roomId: clearRoom ? null : roomId ?? this.roomId,
     contractId: clearContract ? null : contractId ?? this.contractId,
     localDocument: clearDocument ? null : localDocument ?? this.localDocument,
+    generatedPdf: clearGeneratedPdf ? null : generatedPdf ?? this.generatedPdf,
+    reviewFields: reviewFields ?? this.reviewFields,
+    overrides: overrides ?? this.overrides,
+    isGenerating: isGenerating ?? this.isGenerating,
     fileError: clearFileError ? null : fileError ?? this.fileError,
   );
 }
 
 class ContractDocumentCubit extends Cubit<ContractDocumentState> {
-  ContractDocumentCubit(this._getContracts, this._pickDocument)
-    : super(const ContractDocumentLoading());
+  ContractDocumentCubit(
+    this._getContracts,
+    this._pickDocument,
+    this._generatePdf, {
+    required this.ownerUid,
+  }) : super(const ContractDocumentLoading());
 
   final GetOwnerContracts _getContracts;
   final PickLocalContractDocument _pickDocument;
+  final GenerateContractPdf _generatePdf;
+  final String ownerUid;
 
   Future<void> load() async {
     try {
-      final directory = await _getContracts();
+      final results = await Future.wait<Object?>([
+        _getContracts(),
+        _pickDocument.loadSaved(ownerUid: ownerUid),
+      ]);
       if (isClosed) return;
-      emit(ContractDocumentReady(directory: directory));
+      emit(
+        ContractDocumentReady(
+          directory: results[0] as OwnerContractDirectory,
+          ownerUid: ownerUid,
+          localDocument: results[1] as LocalContractDocument?,
+        ),
+      );
     } catch (_) {
       if (isClosed) return;
       emit(
         const ContractDocumentFailure(
-          'Không thể tải danh sách hợp đồng. Vui lòng thử lại.',
+          'Không thể tải dữ liệu hợp đồng hoặc mẫu PDF đã lưu. Vui lòng thử lại.',
         ),
       );
     }
@@ -111,6 +148,10 @@ class ContractDocumentCubit extends Cubit<ContractDocumentState> {
           clearProperty: id == null,
           clearRoom: true,
           clearContract: true,
+          clearGeneratedPdf: true,
+          isGenerating: false,
+          reviewFields: const [],
+          overrides: const {},
           clearFileError: true,
         ),
       );
@@ -125,6 +166,10 @@ class ContractDocumentCubit extends Cubit<ContractDocumentState> {
           roomId: id,
           clearRoom: id == null,
           clearContract: true,
+          clearGeneratedPdf: true,
+          isGenerating: false,
+          reviewFields: const [],
+          overrides: const {},
           clearFileError: true,
         ),
       );
@@ -138,6 +183,10 @@ class ContractDocumentCubit extends Cubit<ContractDocumentState> {
         current.copyWith(
           contractId: id,
           clearContract: id == null,
+          clearGeneratedPdf: true,
+          isGenerating: false,
+          reviewFields: const [],
+          overrides: const {},
           clearFileError: true,
         ),
       );
@@ -145,35 +194,112 @@ class ContractDocumentCubit extends Cubit<ContractDocumentState> {
   }
 
   Future<void> pickLocalDocument() async {
-    if (state is! ContractDocumentReady) return;
+    final current = state;
+    if (current is! ContractDocumentReady || current.isGenerating) return;
     try {
-      final document = await _pickDocument();
+      final document = await _pickDocument(ownerUid: ownerUid);
       final latest = state;
       if (isClosed || document == null || latest is! ContractDocumentReady) {
         return;
       }
-      emit(latest.copyWith(localDocument: document, clearFileError: true));
+      emit(
+        latest.copyWith(
+          localDocument: document,
+          clearGeneratedPdf: true,
+          reviewFields: const [],
+          overrides: const {},
+          clearFileError: true,
+        ),
+      );
     } on FormatException catch (error) {
-      final latest = state;
-      if (!isClosed && latest is ContractDocumentReady) {
-        emit(latest.copyWith(fileError: error.message));
-      }
+      _emitError(error.message);
     } catch (_) {
+      _emitError('Không thể chọn tệp trên thiết bị. Vui lòng thử lại.');
+    }
+  }
+
+  Future<void> generate({Map<String, String> overrides = const {}}) async {
+    final current = state;
+    final contract = current is ContractDocumentReady
+        ? current.selectedContract
+        : null;
+    if (current is! ContractDocumentReady || current.isGenerating) return;
+    if (contract == null) {
+      return _emitError('Hãy chọn hợp đồng cần tạo tài liệu.');
+    }
+    final document = current.localDocument;
+    if (document == null) return _emitError('Hãy chọn mẫu PDF trước.');
+    emit(current.copyWith(isGenerating: true, clearFileError: true));
+    try {
+      final generated = await _generatePdf(
+        contractId: contract.contractId,
+        templateBytes: document.bytes,
+        overrides: overrides,
+      );
       final latest = state;
-      if (!isClosed && latest is ContractDocumentReady) {
+      if (isClosed ||
+          latest is! ContractDocumentReady ||
+          latest.contractId != contract.contractId) {
+        return;
+      }
+      emit(
+        latest.copyWith(
+          generatedPdf: generated,
+          reviewFields: generated.reviewFields,
+          overrides: Map.unmodifiable(overrides),
+          isGenerating: false,
+          clearFileError: true,
+        ),
+      );
+    } catch (error) {
+      _emitError(_message(error));
+    }
+  }
+
+  void updateOverride(String field, String value) {
+    final current = state;
+    if (current is! ContractDocumentReady || current.isGenerating) return;
+    emit(
+      current.copyWith(
+        overrides: {...current.overrides, field: value},
+        clearGeneratedPdf: true,
+        clearFileError: true,
+      ),
+    );
+  }
+
+  Future<void> clearLocalDocument() async {
+    final current = state;
+    if (current is ContractDocumentReady && !current.isGenerating) {
+      try {
+        await _pickDocument.removeSaved(ownerUid: ownerUid);
+        if (isClosed || state is! ContractDocumentReady) return;
         emit(
-          latest.copyWith(
-            fileError: 'Không thể chọn tệp trên thiết bị. Vui lòng thử lại.',
+          (state as ContractDocumentReady).copyWith(
+            clearDocument: true,
+            clearGeneratedPdf: true,
+            reviewFields: const [],
+            overrides: const {},
+            clearFileError: true,
           ),
         );
+      } catch (_) {
+        _emitError('Không thể xóa mẫu PDF đã lưu trên thiết bị.');
       }
     }
   }
 
-  void clearLocalDocument() {
+  void _emitError(String message) {
     final current = state;
-    if (current is ContractDocumentReady) {
-      emit(current.copyWith(clearDocument: true, clearFileError: true));
+    if (!isClosed && current is ContractDocumentReady) {
+      emit(current.copyWith(isGenerating: false, fileError: message));
     }
+  }
+
+  String _message(Object error) {
+    final value = error.toString().replaceFirst('Bad state: ', '').trim();
+    return value.isEmpty
+        ? 'Không thể tạo PDF hợp đồng. Vui lòng thử lại.'
+        : value;
   }
 }

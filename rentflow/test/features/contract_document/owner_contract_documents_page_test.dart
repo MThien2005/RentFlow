@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,19 +7,26 @@ import 'package:rentflow/app/theme/app_theme.dart';
 import 'package:rentflow/features/contract/domain/entities/owner_contract.dart';
 import 'package:rentflow/features/contract/domain/repositories/owner_contract_repository.dart';
 import 'package:rentflow/features/contract/domain/usecases/owner_contract_usecases.dart';
+import 'package:rentflow/features/contract_document/domain/entities/generated_contract_pdf.dart';
 import 'package:rentflow/features/contract_document/domain/entities/local_contract_document.dart';
 import 'package:rentflow/features/contract_document/domain/repositories/contract_document_picker_repository.dart';
+import 'package:rentflow/features/contract_document/domain/repositories/contract_pdf_generation_repository.dart';
+import 'package:rentflow/features/contract_document/domain/usecases/generate_contract_pdf.dart';
 import 'package:rentflow/features/contract_document/domain/usecases/pick_local_contract_document.dart';
 import 'package:rentflow/features/contract_document/presentation/bloc/contract_document_cubit.dart';
 import 'package:rentflow/features/contract_document/presentation/pages/owner_contract_documents_page.dart';
 
 void main() {
   testWidgets(
-    'shows real contract selection and marks picked file as local only',
+    'Owner selects the exact contract, generates, and sees review fields',
     (tester) async {
+      final picker = _LocalPicker();
+      final generator = _PdfGenerationRepository();
       final cubit = ContractDocumentCubit(
         GetOwnerContracts(_ContractRepository()),
-        const PickLocalContractDocument(_LocalPicker()),
+        PickLocalContractDocument(picker),
+        GenerateContractPdf(generator),
+        ownerUid: 'owner-auth-uid',
       )..load();
       addTearDown(cubit.close);
       await tester.pumpWidget(
@@ -32,33 +41,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Chọn hợp đồng hiện có'), findsOneWidget);
-      expect(find.text('Nhà trọ'), findsOneWidget);
-      expect(find.text('Phòng'), findsOneWidget);
-      expect(find.text('Hợp đồng hiện có'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Tài liệu đã đính kèm'),
-        300,
-        scrollable: find.descendant(
-          of: find.byKey(const ValueKey('contract-documents-list')),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          ),
-        ),
-      );
-      expect(find.text('Tài liệu đã đính kèm'), findsOneWidget);
-      expect(
-        find.textContaining('Không có tệp nào đã được tải lên.'),
-        findsOneWidget,
-      );
-
-      await tester.drag(
-        find.byKey(const ValueKey('contract-documents-list')),
-        const Offset(0, 1200),
-      );
-      await tester.pumpAndSettle();
-
       await tester.tap(find.text('Nhà trọ').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nhà TQB').last);
@@ -71,50 +53,42 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('CT-001 · Trần An').last);
       await tester.pumpAndSettle();
-      expect(find.text('Trần An'), findsOneWidget);
+
+      final chooseTemplate = find.text('Chọn mẫu PDF');
+      await tester.ensureVisible(chooseTemplate);
+      await tester.pumpAndSettle();
+      await tester.tap(chooseTemplate);
+      await tester.pumpAndSettle();
+      expect(picker.requestedOwnerUid, 'owner-auth-uid');
+      expect(find.text('hop-dong-mau.pdf'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Chọn tệp trên thiết bị'),
+        find.text('Tạo PDF hợp đồng'),
         300,
-        scrollable: find.descendant(
-          of: find.byKey(const ValueKey('contract-documents-list')),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          ),
-        ),
+        scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('Chọn tệp trên thiết bị'));
+      await tester.tap(find.text('Tạo PDF hợp đồng'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Chọn tệp trên thiết bị'));
-      await tester.pumpAndSettle();
-      expect(find.text('hop-dong-da-ky.pdf'), findsOneWidget);
-      expect(find.text('PDF · 2.0 KB · Chưa tải lên'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Tải lên chưa khả dụng'),
-        250,
-        scrollable: find.descendant(
-          of: find.byKey(const ValueKey('contract-documents-list')),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          ),
+      expect(generator.requestedContractId, 'CT-001');
+      expect(find.text('Họ và tên người thuê'), findsOneWidget);
+      expect(find.text('Xem trước, tải xuống hoặc chia sẻ'), findsOneWidget);
+      expect(find.textContaining('Đã tạo bản PDF 1 trang'), findsOneWidget);
+      expect(find.text('Giá thuê hàng tháng: đã điền'), findsOneWidget);
+      expect(
+        find.text(
+          'Số điện thoại người thuê: đã nhận diện nhãn nhưng chưa xác định được vùng điền',
         ),
+        findsOneWidget,
       );
-      expect(find.text('Tải lên chưa khả dụng'), findsOneWidget);
-      await tester.ensureVisible(find.text('Tải lên chưa khả dụng'));
+      final previewButton = find.text('Xem trước, tải xuống hoặc chia sẻ');
+      await tester.ensureVisible(previewButton);
       await tester.pumpAndSettle();
-      final upload = tester.widget<ButtonStyleButton>(
-        find.ancestor(
-          of: find.text('Tải lên chưa khả dụng'),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is ButtonStyleButton,
-          ),
-        ),
-      );
-      expect(upload.onPressed, isNull);
+      await tester.tap(previewButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Xem trước hợp đồng PDF'), findsOneWidget);
+      expect(find.text('Mở xem trước PDF'), findsOneWidget);
+      expect(find.text('Chia sẻ / Lưu vào Tệp'), findsOneWidget);
+      expect(find.textContaining('chưa tải tệp lên kho lưu trữ trực tuyến'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -150,28 +124,62 @@ class _ContractRepository implements OwnerContractRepository {
 
   @override
   Future<OwnerContract?> getContract(String contractId) async => null;
-
   @override
   Future<ContractTenant?> findTenantByPhone(String phone) async => null;
-
   @override
   Future<String> createContract(ContractDraft draft) async =>
       throw UnimplementedError();
-
   @override
   Future<void> terminateContract(ContractTerminationDraft draft) async =>
       throw UnimplementedError();
 }
 
 class _LocalPicker implements ContractDocumentPickerRepository {
-  const _LocalPicker();
+  String? requestedOwnerUid;
 
   @override
-  Future<LocalContractDocument?> pickLocalContractDocument() async =>
-      const LocalContractDocument(
-        name: 'hop-dong-da-ky.pdf',
-        extension: 'pdf',
-        sizeBytes: 2048,
-        path: '/device/hop-dong-da-ky.pdf',
-      );
+  Future<LocalContractDocument?> loadSavedContractDocument({
+    required String ownerUid,
+  }) async => null;
+
+  @override
+  Future<LocalContractDocument?> pickLocalContractDocument({
+    required String ownerUid,
+  }) async {
+    requestedOwnerUid = ownerUid;
+    return LocalContractDocument(
+      name: 'hop-dong-mau.pdf',
+      extension: 'pdf',
+      sizeBytes: 8,
+      bytes: Uint8List.fromList('%PDF-1.7'.codeUnits),
+      path: '/device/template.pdf',
+    );
+  }
+
+  @override
+  Future<void> removeSavedContractDocument({required String ownerUid}) async {}
+}
+
+class _PdfGenerationRepository implements ContractPdfGenerationRepository {
+  String? requestedContractId;
+
+  @override
+  Future<GeneratedContractPdf> generate({
+    required String contractId,
+    required List<int> templateBytes,
+    Map<String, String> overrides = const {},
+  }) async {
+    requestedContractId = contractId;
+    return GeneratedContractPdf(
+      bytes: Uint8List.fromList('%PDF-1.7'.codeUnits),
+      pageCount: 1,
+      filledFields: const ['monthly_rent'],
+      reviewFields: const ['tenant_name'],
+      fieldStatuses: const {
+        'monthly_rent': 'filled',
+        'tenant_phone': 'position_not_found',
+        'tenant_name': 'missing_data',
+      },
+    );
+  }
 }

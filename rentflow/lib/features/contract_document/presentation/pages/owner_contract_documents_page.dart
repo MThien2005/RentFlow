@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/contract_document_cubit.dart';
+import 'contract_pdf_preview_page.dart';
 
 class OwnerContractDocumentsPage extends StatelessWidget {
   const OwnerContractDocumentsPage({super.key});
@@ -72,6 +73,7 @@ class _DocumentForm extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: state.propertyId,
                 decoration: const InputDecoration(labelText: 'Nhà trọ'),
                 items: [
@@ -86,6 +88,7 @@ class _DocumentForm extends StatelessWidget {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('contract-document-room-${state.propertyId}'),
+                isExpanded: true,
                 initialValue: state.roomId,
                 decoration: const InputDecoration(labelText: 'Phòng'),
                 items: [
@@ -100,6 +103,7 @@ class _DocumentForm extends StatelessWidget {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('contract-document-contract-${state.roomId}'),
+                isExpanded: true,
                 initialValue: state.contractId,
                 decoration: const InputDecoration(
                   labelText: 'Hợp đồng hiện có',
@@ -137,15 +141,15 @@ class _DocumentForm extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Tệp hợp đồng đã ký',
+                'Mẫu hợp đồng PDF của Owner',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                'Hỗ trợ PDF và DOCX. Tệp hiện chỉ được chọn trên thiết bị; '
-                'RentFlow chưa có nơi lưu trữ nên chưa thể tải lên hoặc xem lại sau khi rời màn hình.',
+                'Chọn PDF có lớp văn bản. Mẫu được lưu riêng trong vùng ứng dụng '
+                'trên thiết bị này cho tài khoản Owner hiện tại; mẫu không tự đồng bộ sang thiết bị khác.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                   height: 1.4,
@@ -155,17 +159,12 @@ class _DocumentForm extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: cubit.pickLocalDocument,
                 icon: const Icon(Icons.folder_open_rounded),
-                label: const Text('Chọn tệp trên thiết bị'),
-              ),
-              if (state.fileError case final error?) ...[
-                const SizedBox(height: 8),
-                Text(
-                  error,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.error,
-                  ),
+                label: Text(
+                  state.localDocument == null
+                      ? 'Chọn mẫu PDF'
+                      : 'Thay đổi mẫu PDF',
                 ),
-              ],
+              ),
               if (state.localDocument case final document?) ...[
                 const SizedBox(height: 12),
                 Container(
@@ -193,7 +192,7 @@ class _DocumentForm extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${document.extension.toUpperCase()} · ${_formatBytes(document.sizeBytes)} · Chưa tải lên',
+                              'PDF · ${_formatBytes(document.sizeBytes)} · Chỉ lưu trên thiết bị',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -202,7 +201,7 @@ class _DocumentForm extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Bỏ chọn tệp',
+                        tooltip: 'Xóa mẫu đã lưu trên thiết bị',
                         onPressed: cubit.clearLocalDocument,
                         icon: const Icon(Icons.close_rounded),
                       ),
@@ -210,47 +209,143 @@ class _DocumentForm extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: null,
-                icon: const Icon(Icons.cloud_upload_outlined),
-                label: const Text('Tải lên chưa khả dụng'),
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        _DocumentCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Tài liệu đã đính kèm',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    color: colors.onSurfaceVariant,
+        if (state.fileError case final error?) ...[
+          const SizedBox(height: 12),
+          _DocumentCard(
+            child: Text(
+              error,
+              style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+            ),
+          ),
+        ],
+        if (contract != null && state.localDocument != null) ...[
+          const SizedBox(height: 14),
+          _DocumentCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tạo PDF theo hợp đồng đã chọn',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Chưa có dịch vụ lưu trữ tài liệu được cấu hình. Không có tệp nào đã được tải lên.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Backend xác minh quyền Owner và lấy dữ liệu từ chính contract_id, rồi điền các trường nhận diện chắc chắn. Những trường không rõ vị trí được giữ nguyên để Owner kiểm tra.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+                if (state.reviewFields.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Thông tin cần Owner kiểm tra hoặc bổ sung',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  for (final field in state.reviewFields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextFormField(
+                        key: ValueKey('contract-pdf-field-$field'),
+                        initialValue: state.overrides[field] ?? '',
+                        enabled: !state.isGenerating,
+                        maxLength: 300,
+                        onChanged: (value) =>
+                            cubit.updateOverride(field, value),
+                        decoration: InputDecoration(
+                          labelText: _fieldLabel(field),
+                          counterText: '',
+                        ),
+                      ),
+                    ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: state.isGenerating
+                      ? null
+                      : () => cubit.generate(overrides: state.overrides),
+                  icon: state.isGenerating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.auto_awesome_rounded),
+                  label: Text(
+                    state.isGenerating
+                        ? 'Đang tạo hợp đồng…'
+                        : state.generatedPdf == null
+                        ? 'Tạo PDF hợp đồng'
+                        : 'Cập nhật bản xem trước',
+                  ),
+                ),
+                if (state.generatedPdf case final generated?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Đã tạo bản PDF ${generated.pageCount} trang. Tệp chưa được lưu trực tuyến.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ContractPdfPreviewPage(
+                          document: generated,
+                          contractId: contract.contractId,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Xem trước, tải xuống hoặc chia sẻ'),
+                  ),
+                  if (generated.fieldStatuses.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Kết quả nhận diện',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final entry in generated.fieldStatuses.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              _statusIcon(entry.value),
+                              size: 18,
+                              color: _statusColor(entry.value, colors),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${_fieldLabel(entry.key)}: ${_fieldStatusLabel(entry.value)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -260,6 +355,59 @@ class _DocumentForm extends StatelessWidget {
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
+
+  String _fieldLabel(String field) => switch (field) {
+    'tenant_name' => 'Họ và tên người thuê',
+    'tenant_identity' => 'CCCD/CMND',
+    'tenant_phone' => 'Số điện thoại người thuê',
+    'tenant_email' => 'Email người thuê',
+    'tenant_birth_date' => 'Ngày sinh',
+    'tenant_permanent_address' => 'Địa chỉ thường trú',
+    'tenant_current_address' => 'Chỗ ở hiện tại',
+    'property_name' => 'Tên nhà',
+    'property_address' => 'Địa chỉ nhà',
+    'room_code' => 'Phòng',
+    'room_floor' => 'Tầng',
+    'room_area' => 'Diện tích',
+    'room_equipment' => 'Trang thiết bị',
+    'monthly_rent' => 'Giá thuê hàng tháng',
+    'deposit_amount' => 'Tiền đặt cọc theo hợp đồng',
+    'deposit_amount_words' => 'Tiền cọc bằng chữ',
+    'start_date' => 'Ngày bắt đầu thuê',
+    'end_date' => 'Ngày kết thúc thuê',
+    'signed_at' => 'Ngày ký',
+    'occupant_count' => 'Số người ở',
+    'rental_purpose' => 'Mục đích thuê',
+    'payment_day' => 'Ngày thanh toán',
+    'electricity_rate' => 'Đơn giá điện theo snapshot hợp đồng',
+    'water_rate' => 'Đơn giá nước theo snapshot hợp đồng',
+    'initial_electricity_reading' => 'Chỉ số điện ban đầu',
+    'initial_water_reading' => 'Chỉ số nước ban đầu',
+    'service_fee' => 'Phí dịch vụ theo snapshot hợp đồng',
+    _ => field,
+  };
+
+  String _fieldStatusLabel(String status) => switch (status) {
+    'filled' => 'đã điền',
+    'existing_content_preserved' => 'đã có nội dung, giữ nguyên',
+    'missing_data' => 'chưa có dữ liệu; Owner có thể bổ sung bên trên',
+    'insufficient_space' => 'không đủ chỗ; kiểm tra hoặc nhập nội dung ngắn hơn',
+    'ambiguous_position' => 'có nhiều vị trí phù hợp; cần kiểm tra thủ công',
+    'position_not_found' => 'đã nhận diện nhãn nhưng chưa xác định được vùng điền',
+    _ => 'cần kiểm tra thủ công',
+  };
+
+  IconData _statusIcon(String status) => switch (status) {
+    'filled' || 'existing_content_preserved' => Icons.check_circle_outline,
+    'missing_data' || 'insufficient_space' => Icons.edit_note_rounded,
+    _ => Icons.info_outline_rounded,
+  };
+
+  Color _statusColor(String status, ColorScheme colors) => switch (status) {
+    'filled' || 'existing_content_preserved' => colors.tertiary,
+    'missing_data' || 'insufficient_space' => colors.primary,
+    _ => colors.error,
+  };
 }
 
 class _DocumentCard extends StatelessWidget {

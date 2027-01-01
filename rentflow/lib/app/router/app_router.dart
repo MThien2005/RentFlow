@@ -49,8 +49,10 @@ import '../../features/contract/presentation/bloc/contract_termination_cubit.dar
 import '../../features/contract/presentation/bloc/contract_deletion_cubit.dart';
 import '../../features/contract/presentation/bloc/contract_edit_cubit.dart';
 import '../../features/contract/presentation/pages/owner_contract_list_page.dart';
-import '../../features/contract_document/data/repositories/file_picker_contract_document_repository.dart';
 import '../../features/contract_document/domain/usecases/pick_local_contract_document.dart';
+import '../../features/contract_document/domain/repositories/contract_document_picker_repository.dart';
+import '../../features/contract_document/domain/repositories/contract_pdf_generation_repository.dart';
+import '../../features/contract_document/domain/usecases/generate_contract_pdf.dart';
 import '../../features/contract_document/presentation/bloc/contract_document_cubit.dart';
 import '../../features/contract_document/presentation/pages/owner_contract_documents_page.dart';
 import '../../features/payment/presentation/pages/owner_payment_setup_page.dart';
@@ -444,14 +446,19 @@ class AppRouter {
       return _page(settings, (_) => const OwnerPaymentSetupPage());
     }
     if (routeName == AppRoutes.contractDocuments) {
+      final ownerUid = authCubit.currentUser?.authUid ?? '';
       return _page(
         settings,
         (context) => BlocProvider(
           create: (context) => ContractDocumentCubit(
             GetOwnerContracts(context.read<OwnerContractRepository>()),
-            const PickLocalContractDocument(
-              FilePickerContractDocumentRepository(),
+            PickLocalContractDocument(
+              context.read<ContractDocumentPickerRepository>(),
             ),
+            GenerateContractPdf(
+              context.read<ContractPdfGenerationRepository>(),
+            ),
+            ownerUid: ownerUid,
           )..load(),
           child: const OwnerContractDocumentsPage(),
         ),

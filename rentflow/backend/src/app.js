@@ -10,6 +10,8 @@ const { createAuthRoutes } = require("./routes/auth.routes");
 const { ContractRepository } = require("./repositories/contract.repository");
 const { ContractTerminationService } = require("./services/contract-termination.service");
 const { createContractRoutes } = require("./routes/contract.routes");
+const { ContractDocumentRepository } = require("./repositories/contract-document.repository");
+const { ContractDocumentService } = require("./services/contract-document.service");
 const { BillingRepository } = require("./repositories/billing.repository");
 const { BillingService } = require("./services/billing.service");
 const { createBillingRoutes } = require("./routes/billing.routes");
@@ -85,7 +87,12 @@ app.get("/api/health/firebase", ready);
 app.use("/api", requireEnabledWrites(runtime.writesEnabled));
 app.use("/api/auth", createAuthRoutes(authorization));
 const contractTerminationService = new ContractTerminationService(new ContractRepository(db));
-app.use("/api/contracts", createContractRoutes({ authorization, service: contractTerminationService }));
+const contractDocumentService = new ContractDocumentService(new ContractDocumentRepository(db));
+app.use("/api/contracts", createContractRoutes({
+  authorization,
+  service: contractTerminationService,
+  documentService: contractDocumentService,
+}));
 // Backend billing writes always participate in the summary transaction. If a
 // migrated summary is missing, the operation fails closed instead of silently
 // taking a legacy path that termination cannot observe.

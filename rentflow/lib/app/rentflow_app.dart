@@ -42,6 +42,12 @@ import '../features/contract/data/datasources/contract_termination_api_data_sour
 import '../features/contract/data/repositories/hybrid_contract_termination_repository.dart';
 import '../features/contract/domain/repositories/owner_contract_repository.dart';
 import '../features/contract/domain/repositories/contract_termination_api_repository.dart';
+import '../features/contract_document/data/datasources/contract_document_api_data_source.dart';
+import '../features/contract_document/data/repositories/file_picker_contract_document_repository.dart';
+import '../features/contract_document/data/repositories/hybrid_contract_pdf_generation_repository.dart';
+import '../features/contract_document/domain/entities/generated_contract_pdf.dart';
+import '../features/contract_document/domain/repositories/contract_document_picker_repository.dart';
+import '../features/contract_document/domain/repositories/contract_pdf_generation_repository.dart';
 import '../features/maintenance/data/datasources/firestore_owner_maintenance_data_source.dart';
 import '../features/maintenance/data/repositories/firestore_owner_maintenance_repository.dart';
 import '../features/maintenance/domain/repositories/owner_maintenance_repository.dart';
@@ -521,6 +527,21 @@ class RentFlowApp extends StatelessWidget {
                     )
                   : const _UnavailablePayosPaymentRepository()),
         ),
+        RepositoryProvider<ContractDocumentPickerRepository>(
+          create: (_) => const FilePickerContractDocumentRepository(),
+        ),
+        RepositoryProvider<ContractPdfGenerationRepository>(
+          create: (_) => FirebaseEnvironment.isInitialized
+              ? HybridContractPdfGenerationRepository(
+                  ContractDocumentApiDataSource(
+                    auth: FirebaseAuth.instanceFor(
+                      app: FirebaseEnvironment.app,
+                    ),
+                    baseUrl: FirebaseEnvironment.apiBaseUrl,
+                  ),
+                )
+              : const _UnavailableContractPdfGenerationRepository(),
+        ),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -955,4 +976,18 @@ class _UnavailablePayosPaymentRepository implements PayosPaymentRepository {
   @override
   Future<PayosPaymentStatus> cancelCheckout(String invoiceId) async =>
       throw _error;
+}
+
+class _UnavailableContractPdfGenerationRepository
+    implements ContractPdfGenerationRepository {
+  const _UnavailableContractPdfGenerationRepository();
+
+  @override
+  Future<GeneratedContractPdf> generate({
+    required String contractId,
+    required List<int> templateBytes,
+    Map<String, String> overrides = const {},
+  }) async => throw StateError(
+    'Backend tạo PDF hợp đồng chưa được khởi tạo cho môi trường này.',
+  );
 }
