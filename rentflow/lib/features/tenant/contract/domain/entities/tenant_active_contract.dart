@@ -1,7 +1,17 @@
-enum TenantPaymentStatus { paid, pending }
+enum TenantPaymentStatus { paid, pending, unavailable }
 
 /// Mirrors `Contracts.contract_status`.
-enum TenantContractStatus { active }
+enum TenantContractStatus { active, ended }
+
+class TenantContractsOverview {
+  const TenantContractsOverview({
+    required this.hasLinkedProfile,
+    required this.contracts,
+  });
+
+  final bool hasLinkedProfile;
+  final List<TenantActiveContract> contracts;
+}
 
 class TenantActiveContract {
   const TenantActiveContract({
@@ -25,6 +35,15 @@ class TenantActiveContract {
     required this.createdAt,
     required this.note,
     required this.paymentStatus,
+    this.terminationReason,
+    this.terminationNote,
+    this.terminatedAt,
+    this.depositReceivedAmount,
+    this.depositDeductionAmount,
+    this.depositDeductionReason,
+    this.depositRefundAmount,
+    this.depositRefundConfirmed = false,
+    this.settlementNote,
   });
 
   final String id;
@@ -47,4 +66,13 @@ class TenantActiveContract {
   final DateTime createdAt;
   final String? note;
   final TenantPaymentStatus paymentStatus;
+  final String? terminationReason;
+  final String? terminationNote;
+  final DateTime? terminatedAt;
+  final int? depositReceivedAmount;
+  final int? depositDeductionAmount;
+  final String? depositDeductionReason;
+  final int? depositRefundAmount;
+  final bool depositRefundConfirmed;
+  final String? settlementNote;
 }

@@ -1,0 +1,441 @@
+{
+  "format": "rentflow-firestore-billing-backup-v1",
+  "project": "rentflow-2026",
+  "createdAt": "2026-12-25T06:19:28.817Z",
+  "ruleset": "bb41d819-6896-4341-a6c3-d435f5fdf8c8",
+  "rulesSha256": "723c5a8481e4dbb7eb4ebd1999be4d44d0b797d0bb2021cec3d7661100b1672c",
+  "collections": {
+    "Contracts": [
+      {
+        "path": "Contracts/1IbUHQE1419wdu35ON39",
+        "data": {
+          "contract_status": "ACTIVE",
+          "created_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "deposit_amount": 3000000,
+          "end_date": {
+            "$type": "Timestamp",
+            "seconds": 1827766800,
+            "nanoseconds": 0
+          },
+          "monthly_rent": 3000000,
+          "move_out_date": null,
+          "note": "",
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "representative_tenant_id": "R5Msu1GbKRKfOcSIBVLP",
+          "room_id": "CVoU1FR6DxNO0uBqN2zH",
+          "tenant_id": "R5Msu1GbKRKfOcSIBVLP",
+          "updated_at": {
+            "$type": "Timestamp",
+            "seconds": 1796265641,
+            "nanoseconds": 59000000
+          },
+          "signed_at": {
+            "$type": "Timestamp",
+            "seconds": 1796265641,
+            "nanoseconds": 59000000
+          },
+          "move_in_date": {
+            "$type": "Timestamp",
+            "seconds": 1796265641,
+            "nanoseconds": 59000000
+          },
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1796265641,
+            "nanoseconds": 59000000
+          },
+          "start_date": {
+            "$type": "Timestamp",
+            "seconds": 1796265641,
+            "nanoseconds": 59000000
+          }
+        }
+      },
+      {
+        "path": "Contracts/IxrJNc5KdBohLSqMUWAQ",
+        "data": {
+          "contract_status": "ACTIVE",
+          "created_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "deposit_amount": 4500000,
+          "end_date": {
+            "$type": "Timestamp",
+            "seconds": 1829581200,
+            "nanoseconds": 0
+          },
+          "monthly_rent": 4500000,
+          "move_out_date": null,
+          "note": "",
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "representative_tenant_id": "rXjBGXC5TUeGT47KqEmV",
+          "room_id": "rk9vlsMOLvJUrVFsmz8O",
+          "tenant_id": "rXjBGXC5TUeGT47KqEmV",
+          "updated_at": {
+            "$type": "Timestamp",
+            "seconds": 1798083939,
+            "nanoseconds": 107000000
+          },
+          "signed_at": {
+            "$type": "Timestamp",
+            "seconds": 1798083939,
+            "nanoseconds": 107000000
+          },
+          "move_in_date": {
+            "$type": "Timestamp",
+            "seconds": 1798083939,
+            "nanoseconds": 107000000
+          },
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1798083939,
+            "nanoseconds": 107000000
+          },
+          "start_date": {
+            "$type": "Timestamp",
+            "seconds": 1798083939,
+            "nanoseconds": 107000000
+          }
+        }
+      },
+      {
+        "path": "Contracts/ZpxglCd42COKS07nlkIO",
+        "data": {
+          "contract_status": "ACTIVE",
+          "created_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "deposit_amount": 6500000,
+          "end_date": {
+            "$type": "Timestamp",
+            "seconds": 1828112400,
+            "nanoseconds": 0
+          },
+          "monthly_rent": 6500000,
+          "move_out_date": null,
+          "note": "",
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "representative_tenant_id": "96469irEjXpKmD04lfjz",
+          "room_id": "dAmCqumYmwIyIcTl9p0O",
+          "tenant_id": "96469irEjXpKmD04lfjz",
+          "updated_at": {
+            "$type": "Timestamp",
+            "seconds": 1796642717,
+            "nanoseconds": 32000000
+          },
+          "signed_at": {
+            "$type": "Timestamp",
+            "seconds": 1796642717,
+            "nanoseconds": 32000000
+          },
+          "move_in_date": {
+            "$type": "Timestamp",
+            "seconds": 1796642717,
+            "nanoseconds": 32000000
+          },
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1796642717,
+            "nanoseconds": 32000000
+          },
+          "start_date": {
+            "$type": "Timestamp",
+            "seconds": 1796642717,
+            "nanoseconds": 32000000
+          }
+        }
+      },
+      {
+        "path": "Contracts/dGeRzbVHzYCEXBv7XBsv",
+        "data": {
+          "contract_status": "ACTIVE",
+          "created_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "deposit_amount": 3400000,
+          "end_date": {
+            "$type": "Timestamp",
+            "seconds": 1827766800,
+            "nanoseconds": 0
+          },
+          "monthly_rent": 3400000,
+          "move_out_date": null,
+          "note": "",
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "representative_tenant_id": "qh7FL1dpxQhxcTgsH6PB",
+          "room_id": "rIiYWl5WXYHX0Ek4b0aW",
+          "tenant_id": "qh7FL1dpxQhxcTgsH6PB",
+          "updated_at": {
+            "$type": "Timestamp",
+            "seconds": 1796308530,
+            "nanoseconds": 290000000
+          },
+          "signed_at": {
+            "$type": "Timestamp",
+            "seconds": 1796308530,
+            "nanoseconds": 290000000
+          },
+          "move_in_date": {
+            "$type": "Timestamp",
+            "seconds": 1796308530,
+            "nanoseconds": 290000000
+          },
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1796308530,
+            "nanoseconds": 290000000
+          },
+          "start_date": {
+            "$type": "Timestamp",
+            "seconds": 1796308530,
+            "nanoseconds": 290000000
+          }
+        }
+      }
+    ],
+    "Invoices": [
+      {
+        "path": "Invoices/CVoU1FR6DxNO0uBqN2zH_202612",
+        "data": {
+          "billing_period": "12/2026",
+          "cancellation_reason": null,
+          "confirmed_by": null,
+          "contract_id": "1IbUHQE1419wdu35ON39",
+          "created_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "detail_count": 4,
+          "detail_ids": [
+            "CVoU1FR6DxNO0uBqN2zH_202612_0",
+            "CVoU1FR6DxNO0uBqN2zH_202612_ELECTRICITY",
+            "CVoU1FR6DxNO0uBqN2zH_202612_WATER",
+            "CVoU1FR6DxNO0uBqN2zH_202612_SERVICE_QargOs6J1SxSmtaaudjK"
+          ],
+          "due_date": {
+            "$type": "Timestamp",
+            "seconds": 1799082000,
+            "nanoseconds": 0
+          },
+          "electricity_billing_mode": "BY_KWH",
+          "electricity_person_count": null,
+          "invoice_id": "CVoU1FR6DxNO0uBqN2zH_202612",
+          "monthly_rent_snapshot": 3000000,
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "period_end": {
+            "$type": "Timestamp",
+            "seconds": 1798675200,
+            "nanoseconds": 0
+          },
+          "period_start": {
+            "$type": "Timestamp",
+            "seconds": 1796083200,
+            "nanoseconds": 0
+          },
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "property_name": "TQB",
+          "room_code": "P15565",
+          "room_id": "CVoU1FR6DxNO0uBqN2zH",
+          "tenant_id": "R5Msu1GbKRKfOcSIBVLP",
+          "tenant_name": "Le Ngoc Thanh",
+          "tenant_user_id": null,
+          "total_amount": 3848851,
+          "water_billing_mode": "BY_M3",
+          "water_person_count": null,
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1797579895,
+            "nanoseconds": 990000000
+          },
+          "issued_at": {
+            "$type": "Timestamp",
+            "seconds": 1797579895,
+            "nanoseconds": 990000000
+          },
+          "updated_at": {
+            "$type": "Timestamp",
+            "seconds": 1797586370,
+            "nanoseconds": 354000000
+          },
+          "last_payment_transaction_id": "cash_1797586359488269_171601744",
+          "remaining_amount": 0,
+          "paid_amount": 3848851,
+          "invoice_status": "PAID"
+        }
+      },
+      {
+        "path": "Invoices/dAmCqumYmwIyIcTl9p0O_202612",
+        "data": {
+          "billing_period": "12/2026",
+          "cancellation_reason": null,
+          "confirmed_by": null,
+          "contract_id": "ZpxglCd42COKS07nlkIO",
+          "created_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "detail_count": 5,
+          "detail_ids": [
+            "dAmCqumYmwIyIcTl9p0O_202612_0",
+            "dAmCqumYmwIyIcTl9p0O_202612_ELECTRICITY",
+            "dAmCqumYmwIyIcTl9p0O_202612_WATER",
+            "dAmCqumYmwIyIcTl9p0O_202612_SERVICE_QargOs6J1SxSmtaaudjK",
+            "dAmCqumYmwIyIcTl9p0O_202612_ADJUSTMENT_0"
+          ],
+          "due_date": {
+            "$type": "Timestamp",
+            "seconds": 1799082000,
+            "nanoseconds": 0
+          },
+          "electricity_billing_mode": "BY_KWH",
+          "electricity_person_count": null,
+          "invoice_id": "dAmCqumYmwIyIcTl9p0O_202612",
+          "monthly_rent_snapshot": 6500000,
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "period_end": {
+            "$type": "Timestamp",
+            "seconds": 1798675200,
+            "nanoseconds": 0
+          },
+          "period_start": {
+            "$type": "Timestamp",
+            "seconds": 1796083200,
+            "nanoseconds": 0
+          },
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "property_name": "TQB",
+          "rent_calculation_method": "FULL_MONTH",
+          "rent_days": 25,
+          "rent_end_date": {
+            "$type": "Timestamp",
+            "seconds": 1798675200,
+            "nanoseconds": 0
+          },
+          "rent_period_days": 31,
+          "rent_start_date": {
+            "$type": "Timestamp",
+            "seconds": 1796601600,
+            "nanoseconds": 0
+          },
+          "room_code": "P301",
+          "room_id": "dAmCqumYmwIyIcTl9p0O",
+          "tenant_id": "96469irEjXpKmD04lfjz",
+          "tenant_name": "Trần Quang Duy",
+          "tenant_user_id": "P6ct1WTUNGej2cEN1tznQA9zMXi1",
+          "total_amount": 7150000,
+          "water_billing_mode": "BY_M3",
+          "water_person_count": null,
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1798082879,
+            "nanoseconds": 85000000
+          },
+          "issued_at": {
+            "$type": "Timestamp",
+            "seconds": 1798082879,
+            "nanoseconds": 85000000
+          },
+          "updated_at": {
+            "$type": "Timestamp",
+            "seconds": 1798082895,
+            "nanoseconds": 317000000
+          },
+          "last_payment_transaction_id": "cash_1798082889043882_3006606160",
+          "remaining_amount": 0,
+          "paid_amount": 7150000,
+          "invoice_status": "PAID"
+        }
+      }
+    ],
+    "PaymentTransactions": [
+      {
+        "path": "PaymentTransactions/SEED_TRANSACTION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+        "data": {
+          "transaction_id": "SEED_TRANSACTION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+          "invoice_id": "SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+          "amount": 3200000,
+          "payment_method": "BANK_TRANSFER",
+          "reference_code": "REF_SEED_TRANSACTION_SEED_INVOICE_zgEWzY4Kj4S4R6zgQrfZ_TENANT001",
+          "transaction_status": "SUCCESS",
+          "paid_at": {
+            "$type": "Timestamp",
+            "seconds": 1794931758,
+            "nanoseconds": 926000000
+          },
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1794931758,
+            "nanoseconds": 926000000
+          },
+          "confirmed_at": {
+            "$type": "Timestamp",
+            "seconds": 1794931758,
+            "nanoseconds": 926000000
+          }
+        }
+      },
+      {
+        "path": "PaymentTransactions/cash_1797586359488269_171601744",
+        "data": {
+          "amount": 3848851,
+          "billing_period": "12/2026",
+          "confirmed_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "contract_id": "1IbUHQE1419wdu35ON39",
+          "invoice_id": "CVoU1FR6DxNO0uBqN2zH_202612",
+          "note": "",
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "paid_at": {
+            "$type": "Timestamp",
+            "seconds": 1797586359,
+            "nanoseconds": 488238000
+          },
+          "payment_method": "CASH",
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "room_id": "CVoU1FR6DxNO0uBqN2zH",
+          "tenant_id": "R5Msu1GbKRKfOcSIBVLP",
+          "tenant_user_id": null,
+          "transaction_id": "cash_1797586359488269_171601744",
+          "transaction_status": "SUCCESS",
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1797586370,
+            "nanoseconds": 354000000
+          },
+          "confirmed_at": {
+            "$type": "Timestamp",
+            "seconds": 1797586370,
+            "nanoseconds": 354000000
+          }
+        }
+      },
+      {
+        "path": "PaymentTransactions/cash_1798082889043882_3006606160",
+        "data": {
+          "amount": 7150000,
+          "billing_period": "12/2026",
+          "confirmed_by": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "contract_id": "ZpxglCd42COKS07nlkIO",
+          "invoice_id": "dAmCqumYmwIyIcTl9p0O_202612",
+          "note": "",
+          "owner_id": "Qm11CeUxV0RWFGRhg2moCIUDOA32",
+          "paid_at": {
+            "$type": "Timestamp",
+            "seconds": 1798082889,
+            "nanoseconds": 43684000
+          },
+          "payment_method": "CASH",
+          "property_id": "raws0XXhcLS9rtSlGQCp",
+          "room_id": "dAmCqumYmwIyIcTl9p0O",
+          "tenant_id": "96469irEjXpKmD04lfjz",
+          "tenant_user_id": "P6ct1WTUNGej2cEN1tznQA9zMXi1",
+          "transaction_id": "cash_1798082889043882_3006606160",
+          "transaction_status": "SUCCESS",
+          "created_at": {
+            "$type": "Timestamp",
+            "seconds": 1798082895,
+            "nanoseconds": 317000000
+          },
+          "confirmed_at": {
+            "$type": "Timestamp",
+            "seconds": 1798082895,
+            "nanoseconds": 317000000
+          }
+        }
+      }
+    ],
+    "ContractBillingSummaries": [],
+    "ContractBillingMigrationLocks": []
+  }
+}

@@ -35,7 +35,7 @@ class PropertyPortfolio {
 
   PropertySummary summaryFor(PropertyRecord property) {
     final rooms = inventory.rooms
-        .where((room) => room.propertyId == property.id)
+        .where((room) => room.propertyId == property.id && !room.archived)
         .toList();
     return PropertySummary(
       property: property,
@@ -77,6 +77,7 @@ class PropertyPortfolio {
       repairRequests: inventory.repairRequests
           .where((request) => roomIds.contains(request.roomId))
           .toList(),
+      businessDataAvailable: inventory.businessDataAvailable,
     );
   }
 }
@@ -90,6 +91,7 @@ class PropertyDetail {
     required this.invoices,
     required this.utilityReadings,
     required this.repairRequests,
+    this.businessDataAvailable = true,
   });
 
   final PropertySummary summary;
@@ -99,6 +101,7 @@ class PropertyDetail {
   final List<InvoiceRecord> invoices;
   final List<UtilityReadingRecord> utilityReadings;
   final List<RepairRequestRecord> repairRequests;
+  final bool businessDataAvailable;
 
   List<PropertyContractEntry> get contractEntries {
     final roomsById = {for (final room in rooms) room.id: room};

@@ -24,7 +24,7 @@ class TenantMaintenanceListPage extends StatelessWidget {
     final cubit = context.read<TenantMaintenanceListCubit>();
     final tenantId = _tenantId(context);
     await Navigator.of(context).pushNamed(AppRoutes.tenantMaintenanceCreate);
-    cubit.load(tenantId);
+    await cubit.load(tenantId);
   }
 
   @override
@@ -148,7 +148,7 @@ class TenantMaintenanceListPage extends StatelessWidget {
                 request: request,
                 onTap: () => Navigator.of(context).pushNamed(
                   AppRoutes.tenantMaintenanceDetail,
-                  arguments: request,
+                  arguments: request.id,
                 ),
               ),
             ),

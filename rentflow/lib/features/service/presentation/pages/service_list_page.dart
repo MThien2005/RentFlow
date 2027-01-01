@@ -6,6 +6,7 @@ import '../../../../app/router/app_routes.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../auth/presentation/widgets/rentflow_logo.dart';
 import '../../../dashboard_owner/presentation/widgets/owner_bottom_navigation.dart';
+import '../../../manager/dashboard/presentation/widgets/manager_shell_widgets.dart';
 import '../../domain/entities/service_records.dart';
 import '../bloc/service_cubit.dart';
 import '../bloc/service_state.dart';
@@ -14,7 +15,9 @@ import '../widgets/service_filter_sheet.dart';
 import '../widgets/service_search_bar.dart';
 
 class ServiceListPage extends StatelessWidget {
-  const ServiceListPage({super.key});
+  const ServiceListPage({this.managerMode = false, super.key});
+
+  final bool managerMode;
 
   @override
   Widget build(BuildContext context) {
@@ -53,12 +56,17 @@ class ServiceListPage extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
                       sliver: SliverToBoxAdapter(
                         child: _ServiceHeader(
-                          onNotifications: () => Navigator.of(
-                            context,
-                          ).pushNamed(AppRoutes.notifications),
-                          onProfile: () => Navigator.of(
-                            context,
-                          ).pushNamed(AppRoutes.profile),
+                          onNotifications: () =>
+                              Navigator.of(context).pushNamed(
+                                managerMode
+                                    ? AppRoutes.managerNotifications
+                                    : AppRoutes.notifications,
+                              ),
+                          onProfile: () => Navigator.of(context).pushNamed(
+                            managerMode
+                                ? AppRoutes.managerAccount
+                                : AppRoutes.profile,
+                          ),
                         ),
                       ),
                     ),
@@ -131,13 +139,19 @@ class ServiceListPage extends StatelessWidget {
                               padding: const EdgeInsets.only(bottom: 9),
                               child: ServiceCard(
                                 service: service,
-                                onTap: () => Navigator.of(context).pushNamed(
-                                  AppRoutes.serviceDetails,
-                                  arguments: service.id,
+                                onTap: () => _openAndRefresh(
+                                  context,
+                                  managerMode
+                                      ? AppRoutes.managerServiceDetail
+                                      : AppRoutes.serviceDetails,
+                                  service.id,
                                 ),
-                                onEdit: () => Navigator.of(context).pushNamed(
-                                  AppRoutes.serviceEdit,
-                                  arguments: service.id,
+                                onEdit: () => _openAndRefresh(
+                                  context,
+                                  managerMode
+                                      ? AppRoutes.managerServiceEdit
+                                      : AppRoutes.serviceEdit,
+                                  service.id,
                                 ),
                                 onToggleStatus: () =>
                                     _toggleStatus(context, service),
@@ -157,12 +171,22 @@ class ServiceListPage extends StatelessWidget {
           label: 'Tạo dịch vụ',
           child: FloatingActionButton.small(
             tooltip: 'Tạo dịch vụ',
-            onPressed: () =>
-                Navigator.of(context).pushNamed(AppRoutes.serviceAdd),
+            onPressed: () async {
+              await Navigator.of(context).pushNamed<ServiceItem>(
+                managerMode
+                    ? AppRoutes.managerServiceAdd
+                    : AppRoutes.serviceAdd,
+              );
+              if (managerMode && context.mounted) {
+                await context.read<ServiceCubit>().load();
+              }
+            },
             child: const Icon(Icons.add_rounded, size: 26),
           ),
         ),
-        bottomNavigationBar: const OwnerBottomNavigation(selectedIndex: 3),
+        bottomNavigationBar: managerMode
+            ? const ManagerBottomNavigation(selectedIndex: 0)
+            : const OwnerBottomNavigation(selectedIndex: 3),
       ),
     );
   }
@@ -182,6 +206,17 @@ class ServiceListPage extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Chưa thể cập nhật dịch vụ: $error')),
       );
+    }
+  }
+
+  Future<void> _openAndRefresh(
+    BuildContext context,
+    String route,
+    String id,
+  ) async {
+    await Navigator.of(context).pushNamed<void>(route, arguments: id);
+    if (managerMode && context.mounted) {
+      await context.read<ServiceCubit>().load();
     }
   }
 }

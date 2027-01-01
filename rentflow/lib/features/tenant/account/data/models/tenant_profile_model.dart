@@ -7,8 +7,9 @@ class TenantProfileModel {
   static Map<String, Object?> toMap(TenantProfile profile) => {
     'full_name': profile.fullName,
     'phone_number': profile.phone,
-    'date_of_birth': profile.birthDate,
-    'gender': profile.gender == TenantGender.male ? 'male' : 'female',
-    'avatar_url': profile.avatarPath,
+    if (profile.birthDate case final birthDate?) 'date_of_birth': birthDate,
+    if (profile.gender case final gender?)
+      'gender': gender == TenantGender.male ? 'male' : 'female',
+    if (profile.avatarPath case final avatarPath?) 'avatar_url': avatarPath,
   };
 }

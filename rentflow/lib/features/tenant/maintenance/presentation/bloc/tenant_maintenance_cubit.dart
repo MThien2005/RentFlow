@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/tenant_maintenance.dart';
@@ -55,6 +57,8 @@ class MaintenanceFormState {
 class TenantMaintenanceCubit extends Cubit<MaintenanceFormState> {
   TenantMaintenanceCubit(this._getRooms, this._submit)
     : super(const MaintenanceFormState());
+
+  final String _requestId = _newRequestId();
 
   final GetMaintenanceRooms _getRooms;
   final SubmitMaintenanceRequest _submit;
@@ -127,6 +131,7 @@ class TenantMaintenanceCubit extends Cubit<MaintenanceFormState> {
           issueType: state.issueType,
           description: state.description,
           imagePaths: state.imagePaths,
+          requestId: _requestId,
         ),
       );
       if (!isClosed) {
@@ -153,4 +158,7 @@ class TenantMaintenanceCubit extends Cubit<MaintenanceFormState> {
       }
     }
   }
+
+  static String _newRequestId() =>
+      'MR_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}';
 }

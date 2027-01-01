@@ -11,26 +11,48 @@ class MockTenantContractRepository implements TenantContractRepository {
 
   @override
   Future<TenantActiveContract?> getActiveContract(String tenantId) async {
+    final contracts = await getActiveContracts(tenantId);
+    return contracts.isEmpty ? null : contracts.first;
+  }
+
+  @override
+  Future<List<TenantActiveContract>> getActiveContracts(String tenantId) async {
+    return (await getContracts(tenantId)).contracts
+        .where(
+          (contract) => contract.contractStatus == TenantContractStatus.active,
+        )
+        .toList();
+  }
+
+  @override
+  Future<TenantContractsOverview> getContracts(String tenantId) async {
     final docs = await _dataSource.contractsOfTenant(tenantId);
+    final contracts = <TenantActiveContract>[];
     for (final doc in docs) {
-      if (doc['contract_status'] != 'ACTIVE') continue;
       final room = MockTenantContractDataSource.rooms[doc['room_id']];
       if (room == null) {
         throw StateError('Không tìm thấy phòng của hợp đồng.');
       }
-      return TenantContractModel.fromMap(
-        doc,
-        tenantName:
-            MockTenantContractDataSource.tenantNames[tenantId] ?? tenantId,
-        createdByName:
-            MockTenantContractDataSource.userNames[doc['created_by']] ??
-            doc['created_by'] as String,
-        roomCode: room['room_code']!,
-        propertyName: room['property_name']!,
-        address: room['address']!,
-        photoAsset: room['photo']!,
+      contracts.add(
+        TenantContractModel.fromMap(
+          doc,
+          contractId: doc['contract_id'] as String,
+          tenantName:
+              MockTenantContractDataSource.tenantNames[tenantId] ?? tenantId,
+          createdByName:
+              MockTenantContractDataSource.userNames[doc['created_by']] ??
+              doc['created_by'] as String,
+          roomCode: room['room_code']!,
+          propertyName: room['property_name']!,
+          address: room['address']!,
+          photoAsset: room['photo']!,
+          paymentStatus: TenantPaymentStatus.paid,
+        ),
       );
     }
-    return null;
+    return TenantContractsOverview(
+      hasLinkedProfile: docs.isNotEmpty,
+      contracts: contracts,
+    );
   }
 }

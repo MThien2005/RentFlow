@@ -64,8 +64,11 @@ String formatVnd(int value) => value.toString().replaceAllMapped(
 String formatDate(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
-String roomStatusLabel(RoomStatus status) =>
-    status == RoomStatus.occupied ? 'Đang thuê' : 'Trống';
+String roomStatusLabel(RoomStatus status) => switch (status) {
+  RoomStatus.occupied => 'Đang thuê',
+  RoomStatus.vacant => 'Trống',
+  RoomStatus.maintenance => 'Bảo trì',
+};
 
 class RoomPhoto extends StatelessWidget {
   const RoomPhoto({
@@ -83,31 +86,30 @@ class RoomPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: Image.asset(
-        asset,
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => SizedBox(
-          width: width,
-          height: height,
-          child: Builder(
-            builder: (context) {
-              final palette = RoomPalette.of(context);
-              return ColoredBox(
-                color: palette.surfaceRaised,
-                child: Icon(
-                  Icons.bedroom_parent_outlined,
-                  color: palette.muted,
-                  size: 32,
-                ),
-              );
-            },
-          ),
+    final palette = RoomPalette.of(context);
+    final placeholder = SizedBox(
+      width: width,
+      height: height,
+      child: ColoredBox(
+        color: palette.surfaceRaised,
+        child: Icon(
+          Icons.bedroom_parent_outlined,
+          color: palette.muted,
+          size: 32,
         ),
       ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: asset.isEmpty
+          ? placeholder
+          : Image.asset(
+              asset,
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => placeholder,
+            ),
     );
   }
 }
@@ -119,9 +121,12 @@ class RoomStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final occupied = status == RoomStatus.occupied;
     final palette = RoomPalette.of(context);
-    final color = occupied ? palette.green : palette.amber;
+    final color = switch (status) {
+      RoomStatus.occupied => palette.green,
+      RoomStatus.vacant => palette.amber,
+      RoomStatus.maintenance => palette.blue,
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(

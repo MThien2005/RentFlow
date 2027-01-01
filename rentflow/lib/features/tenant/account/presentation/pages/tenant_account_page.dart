@@ -19,16 +19,11 @@ class TenantAccountPage extends StatelessWidget {
     final cubit = context.read<TenantAccountCubit>();
     final userId = _userId(context);
     await Navigator.of(context).pushNamed(route);
-    cubit.load(userId);
+    if (context.mounted && !cubit.isClosed) cubit.load(userId);
   }
 
-  Future<void> _signOut(BuildContext context) async {
-    await context.read<AuthCubit>().signOut();
-    if (!context.mounted) return;
-    Navigator.of(
-      context,
-    ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-  }
+  Future<void> _signOut(BuildContext context) =>
+      context.read<AuthCubit>().signOut();
 
   @override
   Widget build(BuildContext context) {
@@ -48,20 +43,26 @@ class TenantAccountPage extends StatelessWidget {
           final profile = state.profile;
           if (profile == null) {
             return Center(
-              child: state.status == TenantAccountStatus.failure
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(state.message ?? 'Không thể tải hồ sơ.'),
-                        TextButton(
-                          onPressed: () => context
-                              .read<TenantAccountCubit>()
-                              .load(_userId(context)),
-                          child: const Text('Thử lại'),
-                        ),
-                      ],
-                    )
-                  : const CircularProgressIndicator(),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (state.status == TenantAccountStatus.failure) ...[
+                      Text(state.message ?? 'Không thể tải hồ sơ.'),
+                      TextButton(
+                        onPressed: () => context
+                            .read<TenantAccountCubit>()
+                            .load(_userId(context)),
+                        child: const Text('Thử lại'),
+                      ),
+                    ] else
+                      const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    _signOutButton(context),
+                  ],
+                ),
+              ),
             );
           }
           return _content(context, profile);
@@ -82,6 +83,15 @@ class TenantAccountPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.tenantLink),
+                  icon: const Icon(Icons.link_rounded),
+                  label: const Text('Liên kết hồ sơ thuê'),
+                ),
+              ),
               TenantBanner(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
@@ -95,8 +105,9 @@ class TenantAccountPage extends StatelessWidget {
                       TenantAvatar(
                         path: profile.avatarPath,
                         size: 84,
-                        onCameraTap: () =>
-                            _open(context, AppRoutes.tenantProfileEdit),
+                        onCameraTap: profile.avatarEditable
+                            ? () => _open(context, AppRoutes.tenantProfileEdit)
+                            : null,
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -174,10 +185,15 @@ class TenantAccountPage extends StatelessWidget {
                         TenantAccountRow(
                           icon: Icons.notifications_none_rounded,
                           label: 'Thông báo',
+                          value: profile.notificationsEnabled == null
+                              ? 'Chưa kết nối'
+                              : null,
                           switchValue: profile.notificationsEnabled,
-                          onSwitch: context
-                              .read<TenantAccountCubit>()
-                              .setNotifications,
+                          onSwitch: profile.notificationsEnabled == null
+                              ? null
+                              : context
+                                    .read<TenantAccountCubit>()
+                                    .setNotifications,
                         ),
                         TenantAccountRow(
                           icon: Icons.settings_outlined,
@@ -197,25 +213,28 @@ class TenantAccountPage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => _signOut(context),
-                      icon: const Icon(Icons.logout_rounded),
-                      label: const Text('Đăng xuất'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 52),
-                        foregroundColor: colors.error,
-                        side: BorderSide(color: colors.error),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                      ),
-                    ),
+                    _signOutButton(context),
                   ],
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _signOutButton(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    return OutlinedButton.icon(
+      onPressed: () => _signOut(context),
+      icon: const Icon(Icons.logout_rounded),
+      label: const Text('Đăng xuất'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 52),
+        foregroundColor: error,
+        side: BorderSide(color: error),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     );
   }

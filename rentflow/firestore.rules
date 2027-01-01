@@ -1,0 +1,172 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/Users/$(uid);
+    }
+    function mappingPath(uid) {
+      return /databases/$(database)/documents/AuthUidMappings/$(uid);
+    }
+    function tenantPath(uid) {
+      return /databases/$(database)/documents/Tenants/$(uid);
+    }
+    function emailPath(email) {
+      return /databases/$(database)/documents/AuthEmailReservations/$(email);
+    }
+
+    function activeOwner() {
+      let mapping = get(mappingPath(request.auth.uid)).data;
+      let user = get(/databases/$(database)/documents/Users/$(mapping.user_document_id)).data;
+      return verified() &&
+        mapping.user_id == user.user_id &&
+        user.firebase_uid == request.auth.uid &&
+        user.email == request.auth.token.email &&
+        user.role == 'OWNER' && user.account_status == 'ACTIVE';
+    }
+
+    function propertyPath(id) {
+      return /databases/$(database)/documents/Properties/$(id);
+    }
+
+    function ownsProperty(id) {
+      return id is string && id.matches('^[^/]+$') &&
+        get(propertyPath(id)).data.owner_id == request.auth.uid;
+    }
+
+    function validProperty(data) {
+      return data.property_name is string && data.property_name.matches('.*\\S.*') &&
+        data.property_name.size() <= 120 &&
+        data.address is string && data.address.matches('.*\\S.*') &&
+        data.address.size() <= 500 &&
+        data.property_status in ['ACTIVE', 'INACTIVE'] &&
+        (data.get('floor_count', null) == null ||
+          (data.floor_count is int && data.floor_count >= 1 && data.floor_count <= 200));
+    }
+
+    function validRoom(data) {
+      return data.room_number is string && data.room_number.matches('.*\\S.*') &&
+        data.room_number.size() <= 120 &&
+        data.area is number && data.area > 0 && data.area <= 100000 &&
+        data.base_rent is int && data.base_rent >= 0 &&
+        data.room_status in ['AVAILABLE', 'OCCUPIED', 'MAINTENANCE'] &&
+        data.note is string && data.note.size() <= 2000 &&
+        (data.get('floor', null) == null ||
+          (data.floor is int && data.floor >= 0 && data.floor <= 200)) &&
+        (data.get('room_type', null) == null ||
+          (data.room_type is string && data.room_type.size() <= 120));
+    }
+
+    function validTenant(uid, user) {
+      let tenant = getAfter(tenantPath(uid)).data;
+      return exists(/databases/$(database)/documents/AuthRegistrationSettings/tenant) &&
+        get(/databases/$(database)/documents/AuthRegistrationSettings/tenant).data.enabled == true &&
+        user.phone_number.matches('^\\+?[0-9 ()-]{7,30}$') &&
+        user.phone_number.replace('[^0-9]', '').size() >= 7 &&
+        user.phone_number.replace('[^0-9]', '').size() <= 15 &&
+        tenant.keys().hasOnly(['tenant_id', 'user_id', 'full_name', 'email',
+          'phone_number', 'identity_info', 'created_at', 'updated_at',
+          'link_status', 'linked_at', 'linked_by']) &&
+        tenant.keys().hasAll(['tenant_id', 'user_id', 'full_name', 'email',
+          'phone_number', 'identity_info', 'created_at', 'updated_at',
+          'link_status', 'linked_at', 'linked_by']) &&
+        tenant.tenant_id == uid && tenant.user_id == uid &&
+        tenant.full_name == user.full_name && tenant.email == user.email &&
+        tenant.phone_number == user.phone_number && tenant.identity_info == {} &&
+        tenant.created_at == request.time && tenant.updated_at == request.time &&
+        tenant.link_status == 'PENDING' && tenant.linked_at == null && tenant.linked_by == null;
+    }
+
+    function validRegistration(uid) {
+      let email = request.auth.token.email.lower();
+      let user = getAfter(userPath(uid)).data;
+      let mapping = getAfter(mappingPath(uid)).data;
+      let reservation = getAfter(emailPath(email)).data;
+      return verified() && request.auth.uid == uid &&
+        email.matches('^[^/]+$') &&
+        !exists(/databases/$(database)/documents/AuthLegacyUidBlocks/$(uid)) &&
+        !exists(userPath(uid)) && !exists(mappingPath(uid)) &&
+        !exists(tenantPath(uid)) && !exists(emailPath(email)) &&
+        user.keys().hasOnly(['user_id', 'firebase_uid', 'full_name', 'email',
+          'phone_number', 'role', 'account_status', 'created_at', 'updated_at']) &&
+        user.keys().hasAll(['user_id', 'firebase_uid', 'full_name', 'email',
+          'phone_number', 'role', 'account_status', 'created_at', 'updated_at']) &&
+        user.user_id == uid && user.firebase_uid == uid &&
+        user.email == request.auth.token.email &&
+        user.full_name is string && user.full_name.matches('.*\\S.*') &&
+        user.full_name.size() <= 120 && user.phone_number is string &&
+        user.account_status == 'ACTIVE' &&
+        user.created_at == request.time && user.updated_at == request.time &&
+        mapping.keys().hasOnly(['user_document_id', 'user_id', 'created_at']) &&
+        mapping.keys().hasAll(['user_document_id', 'user_id', 'created_at']) &&
+        mapping.user_document_id == uid && mapping.user_id == uid &&
+        mapping.created_at == request.time &&
+        reservation.keys().hasOnly(['firebase_uid', 'created_at']) &&
+        reservation.keys().hasAll(['firebase_uid', 'created_at']) &&
+        reservation.firebase_uid == uid && reservation.created_at == request.time &&
+        ((user.role == 'TENANT' && validTenant(uid, user)) ||
+         (user.role == 'OWNER' && user.phone_number == '' &&
+          exists(/databases/$(database)/documents/AuthRegistrationSettings/owner) &&
+          get(/databases/$(database)/documents/AuthRegistrationSettings/owner).data.enabled == true &&
+          !existsAfter(tenantPath(uid))));
+    }
+
+    match /AuthUidMappings/{uid} {
+      allow get: if verified() && request.auth.uid == uid;
+      allow create: if validRegistration(uid);
+    }
+    match /Users/{userId} {
+      allow get: if verified() &&
+        get(mappingPath(request.auth.uid)).data.user_document_id == userId &&
+        resource.data.firebase_uid == request.auth.uid;
+      allow create: if validRegistration(userId);
+    }
+    match /Tenants/{tenantId} {
+      allow get: if verified() && request.auth.uid == tenantId &&
+        resource.data.user_id == tenantId;
+      allow create: if validRegistration(tenantId);
+    }
+    match /AuthEmailReservations/{email} {
+      allow create: if verified() && email == request.auth.token.email.lower() &&
+        validRegistration(request.auth.uid);
+    }
+    match /Properties/{propertyId} {
+      allow get, list: if activeOwner() && resource.data.owner_id == request.auth.uid;
+      allow create: if activeOwner() &&
+        request.resource.data.keys().hasOnly(['owner_id', 'property_name', 'address',
+          'contact_info', 'note', 'property_status', 'floor_count', 'created_at', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['owner_id', 'property_name', 'address',
+          'contact_info', 'note', 'property_status', 'created_at', 'updated_at']) &&
+        request.resource.data.owner_id == request.auth.uid &&
+        request.resource.data.contact_info == {} && request.resource.data.note == '' &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time &&
+        validProperty(request.resource.data);
+      allow update: if activeOwner() && resource.data.owner_id == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'property_name', 'address', 'property_status', 'floor_count', 'updated_at']) &&
+        request.resource.data.updated_at == request.time &&
+        validProperty(request.resource.data);
+    }
+    match /Rooms/{roomId} {
+      allow get, list: if activeOwner() && ownsProperty(resource.data.property_id);
+      allow create: if activeOwner() &&
+        request.resource.data.keys().hasOnly(['property_id', 'room_number', 'area',
+          'base_rent', 'room_status', 'note', 'floor', 'room_type', 'created_at', 'updated_at']) &&
+        request.resource.data.keys().hasAll(['property_id', 'room_number', 'area',
+          'base_rent', 'room_status', 'note', 'created_at', 'updated_at']) &&
+        ownsProperty(request.resource.data.property_id) &&
+        request.resource.data.created_at == request.time &&
+        request.resource.data.updated_at == request.time && validRoom(request.resource.data);
+      allow update: if activeOwner() && ownsProperty(resource.data.property_id) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'room_number', 'area', 'base_rent', 'room_status', 'note', 'floor', 'room_type', 'updated_at']) &&
+        request.resource.data.updated_at == request.time && validRoom(request.resource.data);
+    }
+  }
+}

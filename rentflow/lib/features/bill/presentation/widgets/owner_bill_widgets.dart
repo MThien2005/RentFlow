@@ -5,6 +5,7 @@ import '../../domain/entities/owner_invoice.dart';
 
 String ownerInvoiceStateLabel(OwnerInvoiceState state) => switch (state) {
   OwnerInvoiceState.paid => 'Đã thanh toán',
+  OwnerInvoiceState.partiallyPaid => 'Đã thanh toán một phần',
   OwnerInvoiceState.unpaid => 'Chưa thanh toán',
   OwnerInvoiceState.overdue => 'Quá hạn',
 };
@@ -12,6 +13,7 @@ String ownerInvoiceStateLabel(OwnerInvoiceState state) => switch (state) {
 Color ownerInvoiceStateColor(RoomPalette palette, OwnerInvoiceState state) =>
     switch (state) {
       OwnerInvoiceState.paid => palette.green,
+      OwnerInvoiceState.partiallyPaid => palette.blue,
       OwnerInvoiceState.unpaid => palette.amber,
       OwnerInvoiceState.overdue => palette.red,
     };

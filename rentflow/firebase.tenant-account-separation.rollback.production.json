@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-tenant-account-separation-c6f5d5cf-abbe-41ce-9656-b8907e6fd8d7.rules"
+  }
+}

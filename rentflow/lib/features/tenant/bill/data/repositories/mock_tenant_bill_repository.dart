@@ -8,4 +8,8 @@ class MockTenantBillRepository implements TenantBillRepository {
     for (final invoice in MockTenantBillDataSource.invoices)
       if (invoice.tenantId == tenantId) invoice,
   ];
+
+  @override
+  Stream<List<TenantBillInvoice>> watchInvoices(String tenantId) =>
+      Stream.fromFuture(getInvoices(tenantId));
 }

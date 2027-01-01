@@ -1,0 +1,7 @@
+{
+  "project": "rentflow-2026",
+  "rulesetId": "7036fbb0-9f04-4706-ae73-887872603bbc",
+  "sha256": "7d0c5a175e124c5f761c57d126511f9196497641bfc882030c12acfb24087b6a",
+  "source": "Firebase Rules API; active Production release before invoice period-overlap update",
+  "backupFile": "firestore-production-before-invoice-period-overlap-7036fbb0-9f04-4706-ae73-887872603bbc.rules"
+}

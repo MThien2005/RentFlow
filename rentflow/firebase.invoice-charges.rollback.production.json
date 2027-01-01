@@ -1,0 +1,17 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-invoice-charges-02165b34-1822-4349-95eb-9050438315c2.rules"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8089
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

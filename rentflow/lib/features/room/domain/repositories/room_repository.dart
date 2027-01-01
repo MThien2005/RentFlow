@@ -1,4 +1,7 @@
 import '../entities/room_records.dart';
+import '../entities/room_utility_billing_config.dart';
+
+enum RoomRemovalAction { deleted, archived }
 
 abstract interface class RoomRepository {
   Future<RoomInventory> getInventory();
@@ -12,9 +15,19 @@ abstract interface class RoomRepository {
     required double areaSqm,
     required int rentVnd,
     required String type,
+    RoomStatus status = RoomStatus.vacant,
+    String note = '',
+    RoomUtilityBillingConfig utilityBilling = const RoomUtilityBillingConfig(),
   });
 
   Future<void> updateRoom(RoomRecord room);
+
+  Future<void> updateRoomStatus(RoomRecord room, RoomStatus status);
+  Future<RoomRemovalAction> removeRoom(String roomId, {required bool archive});
+  Future<void> deleteUtilityReading({
+    required String propertyId,
+    required String readingId,
+  });
 
   Future<ContractRecord> createTenancy({
     required String roomId,
@@ -28,9 +41,19 @@ abstract interface class RoomRepository {
     required int electricityKwh,
     required int waterM3,
     required String note,
+    int? initialElectricityPreviousReading,
+    int? initialWaterPreviousReading,
+    DateTime? periodStart,
+    bool recordElectricity = true,
+    bool recordWater = true,
   });
 
-  Future<InvoiceRecord> createInvoice(String roomId);
+  Future<InvoiceRecord> createInvoice(
+    String roomId, {
+    String? billingPeriod,
+    DateTime? dueDate,
+    List<InvoiceChargeRecord> charges = const [],
+  });
 
   Future<InvoiceRecord> markInvoicePaid(String invoiceId);
 

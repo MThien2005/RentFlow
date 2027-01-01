@@ -7,14 +7,14 @@ void main() {
     () async {
       final repository = MockTenantDashboardRepository();
       final dashboard = await repository.getDashboard('demo-tenant');
-      expect(dashboard.contract.tenantId, 'demo-tenant');
+      expect(dashboard, isNotNull);
+      expect(dashboard!.contract.tenantId, 'demo-tenant');
       expect(dashboard.contract.roomId, dashboard.room.id);
       expect(dashboard.room.propertyId, dashboard.property.id);
-      expect(dashboard.invoice.contractId, dashboard.contract.id);
-      await expectLater(
-        repository.getDashboard('other-tenant'),
-        throwsStateError,
-      );
+      expect(dashboard.invoice?.contractId, dashboard.contract.id);
+      expect(await repository.getDashboard('other-tenant'), isNull);
+      expect(await repository.hasLinkedProfile('demo-tenant'), isTrue);
+      expect(await repository.hasLinkedProfile('new-user'), isFalse);
     },
   );
 }

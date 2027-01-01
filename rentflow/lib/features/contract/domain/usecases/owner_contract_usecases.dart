@@ -17,3 +17,12 @@ class GetOwnerContract {
   Future<OwnerContract?> call(String contractId) =>
       _repository.getContract(contractId);
 }
+
+class TerminateOwnerContract {
+  const TerminateOwnerContract(this._repository);
+
+  final OwnerContractRepository _repository;
+
+  Future<void> call(ContractTerminationDraft draft) =>
+      _repository.terminateContract(draft);
+}

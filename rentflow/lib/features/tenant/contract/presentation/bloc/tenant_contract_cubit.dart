@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/tenant_active_contract.dart';
-import '../../domain/usecases/get_active_tenant_contract.dart';
+import '../../domain/usecases/get_tenant_contracts.dart';
 
 sealed class TenantContractState {
   const TenantContractState();
@@ -12,12 +12,16 @@ class TenantContractLoading extends TenantContractState {
 }
 
 class TenantContractLoaded extends TenantContractState {
-  const TenantContractLoaded(this.contract);
-  final TenantActiveContract contract;
+  const TenantContractLoaded(this.contracts);
+  final List<TenantActiveContract> contracts;
 }
 
 class TenantContractEmpty extends TenantContractState {
   const TenantContractEmpty();
+}
+
+class TenantContractUnlinked extends TenantContractState {
+  const TenantContractUnlinked();
 }
 
 class TenantContractFailure extends TenantContractState {
@@ -25,23 +29,29 @@ class TenantContractFailure extends TenantContractState {
 }
 
 class TenantContractCubit extends Cubit<TenantContractState> {
-  TenantContractCubit(this._getActiveContract)
+  TenantContractCubit(this._getContracts)
     : super(const TenantContractLoading());
-  final GetActiveTenantContract _getActiveContract;
+  final GetTenantContracts _getContracts;
+  int _generation = 0;
 
   Future<void> load(String tenantId) async {
+    final generation = ++_generation;
     emit(const TenantContractLoading());
     try {
-      final contract = await _getActiveContract(tenantId);
-      if (isClosed) return;
+      final result = await _getContracts(tenantId);
+      if (isClosed || generation != _generation) return;
       emit(
-        contract == null
+        !result.hasLinkedProfile
+            ? const TenantContractUnlinked()
+            : result.contracts.isEmpty
             ? const TenantContractEmpty()
-            : TenantContractLoaded(contract),
+            : TenantContractLoaded(result.contracts),
       );
     } catch (error, stackTrace) {
-      addError(error, stackTrace);
-      if (!isClosed) emit(const TenantContractFailure());
+      if (!isClosed && generation == _generation) {
+        addError(error, stackTrace);
+        emit(const TenantContractFailure());
+      }
     }
   }
 }

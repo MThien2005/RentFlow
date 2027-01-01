@@ -23,6 +23,8 @@ class TenantContractDetailCard extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final positive = dark ? const Color(0xFF2EE59D) : const Color(0xFF087D5B);
     final paid = contract.paymentStatus == TenantPaymentStatus.paid;
+    final unavailable =
+        contract.paymentStatus == TenantPaymentStatus.unavailable;
     return TenantPanel(
       highlight: true,
       padding: const EdgeInsets.all(16),
@@ -52,7 +54,14 @@ class TenantContractDetailCard extends StatelessWidget {
                   ),
                 ],
               );
-              final badge = _Badge(label: 'Đang hiệu lực', color: positive);
+              final badge = _Badge(
+                label: contract.contractStatus == TenantContractStatus.active
+                    ? 'Đang hiệu lực'
+                    : 'Đã kết thúc',
+                color: contract.contractStatus == TenantContractStatus.active
+                    ? positive
+                    : colors.onSurfaceVariant,
+              );
               if (constraints.maxWidth < 330) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,9 +158,19 @@ class TenantContractDetailCard extends StatelessWidget {
           _InfoRow(
             icon: Icons.description_outlined,
             label: 'Trạng thái thanh toán',
-            value: paid ? 'Đã thanh toán' : 'Chờ thanh toán',
-            valueColor: paid ? positive : colors.error,
-            valueIcon: paid
+            value: unavailable
+                ? 'Chưa có dữ liệu'
+                : paid
+                ? 'Đã thanh toán'
+                : 'Chờ thanh toán',
+            valueColor: unavailable
+                ? colors.onSurfaceVariant
+                : paid
+                ? positive
+                : colors.error,
+            valueIcon: unavailable
+                ? null
+                : paid
                 ? Icons.check_circle_rounded
                 : Icons.schedule_rounded,
           ),

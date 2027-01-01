@@ -110,28 +110,44 @@ class TenantRoomCard extends StatelessWidget {
             LayoutBuilder(
               builder: (context, constraints) {
                 final narrow = constraints.maxWidth < 280;
+                final photoAsset = dashboard.room.photoAsset;
                 final image = ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(
-                    dashboard.room.photoAsset,
-                    width: narrow ? double.infinity : 108,
-                    height: 92,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => SizedBox(
-                      width: 108,
-                      height: 92,
-                      child: ColoredBox(
-                        color: colors.surfaceContainerHighest,
-                        child: const Icon(Icons.bed_outlined),
-                      ),
-                    ),
-                  ),
+                  child: photoAsset != null && photoAsset.isNotEmpty
+                      ? Image.asset(
+                          photoAsset,
+                          width: narrow ? double.infinity : 108,
+                          height: 92,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => SizedBox(
+                            width: 108,
+                            height: 92,
+                            child: ColoredBox(
+                              color: colors.surfaceContainerHighest,
+                              child: const Icon(Icons.bed_outlined),
+                            ),
+                          ),
+                        )
+                      : SizedBox(
+                          width: narrow ? double.infinity : 108,
+                          height: 92,
+                          child: ColoredBox(
+                            color: colors.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.bed_outlined,
+                              size: 34,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                 );
                 final details = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Phòng ${dashboard.room.number}',
+                      dashboard.room.number?.isNotEmpty == true
+                          ? 'Phòng ${dashboard.room.number}'
+                          : 'Phòng đang thuê',
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -139,12 +155,14 @@ class TenantRoomCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     _DetailLine(
                       icon: Icons.apartment_outlined,
-                      text: dashboard.property.name,
+                      text: dashboard.property.name ?? 'Nhà trọ trong hợp đồng',
                     ),
                     const SizedBox(height: 5),
                     _DetailLine(
                       icon: Icons.location_on_outlined,
-                      text: dashboard.property.address,
+                      text:
+                          dashboard.property.address ??
+                          'Địa chỉ chưa được chia sẻ',
                     ),
                   ],
                 );

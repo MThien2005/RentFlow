@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-maintenance-2da594d8-22f5-4655-a4b2-39d2568f5642.rules"
+  }
+}

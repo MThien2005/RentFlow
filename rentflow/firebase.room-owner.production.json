@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "firestore.room-owner.proposed.rules"
+  }
+}

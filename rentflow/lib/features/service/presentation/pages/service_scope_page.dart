@@ -11,21 +11,54 @@ import '../widgets/service_step_indicator.dart';
 import '../widgets/service_ui.dart';
 
 class ServiceScopePage extends StatefulWidget {
-  const ServiceScopePage({required this.draft, super.key});
+  const ServiceScopePage({
+    required this.draft,
+    this.initialRoomId,
+    this.returnToCaller = false,
+    this.allowedScopes = ServiceScopeType.values,
+    super.key,
+  });
 
   final ServiceDraft draft;
+  final String? initialRoomId;
+  final bool returnToCaller;
+  final List<ServiceScopeType> allowedScopes;
 
   @override
   State<ServiceScopePage> createState() => _ServiceScopePageState();
 }
 
+class ServiceScopePageArguments {
+  const ServiceScopePageArguments({
+    required this.draft,
+    this.initialRoomId,
+    this.returnToCaller = false,
+    this.allowedScopes = ServiceScopeType.values,
+  });
+
+  final ServiceDraft draft;
+  final String? initialRoomId;
+  final bool returnToCaller;
+  final List<ServiceScopeType> allowedScopes;
+}
+
 class _ServiceScopePageState extends State<ServiceScopePage> {
-  ServiceScopeType _scope = ServiceScopeType.selectedRooms;
+  late ServiceScopeType _scope;
   final Set<String> _selectedPropertyIds = {};
   final Set<String> _selectedRoomIds = {};
   String? _expandedPropertyId;
   String? _errorMessage;
   bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scope = widget.allowedScopes.contains(ServiceScopeType.selectedRooms)
+        ? ServiceScopeType.selectedRooms
+        : widget.allowedScopes.first;
+    final initialRoomId = widget.initialRoomId;
+    if (initialRoomId != null) _selectedRoomIds.add(initialRoomId);
+  }
 
   void _selectScope(ServiceScopeType scope) {
     setState(() {
@@ -61,9 +94,14 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
         roomIds: _scope == ServiceScopeType.selectedRooms
             ? _selectedRoomIds.toList()
             : const [],
+        reloadAfterSave: !widget.returnToCaller,
       );
       if (!mounted) return;
-      Navigator.of(context).pushNamedAndRemoveUntil(
+      if (widget.returnToCaller) {
+        Navigator.of(context).pop<ServiceItem>(service);
+        return;
+      }
+      Navigator.of(context).pushNamedAndRemoveUntil<void>(
         AppRoutes.serviceComplete,
         (route) => route.settings.name == AppRoutes.services,
         arguments: service.id,
@@ -86,7 +124,9 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
         bottom: false,
         child: Column(
           children: [
-            _ScopeHeader(onBack: () => Navigator.of(context).maybePop()),
+            _ScopeHeader(
+              onBack: () => Navigator.of(context).maybePop<ServiceItem>(),
+            ),
             Expanded(
               child: BlocBuilder<ServiceCubit, ServiceState>(
                 builder: (context, state) {
@@ -120,7 +160,7 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            for (final scope in ServiceScopeType.values) ...[
+                            for (final scope in widget.allowedScopes) ...[
                               ServiceScopeCard(
                                 scope: scope,
                                 selected: _scope == scope,
@@ -173,7 +213,14 @@ class _ServiceScopePageState extends State<ServiceScopePage> {
                                   property: property,
                                   selectProperties: false,
                                   selected: false,
-                                  expanded: _expandedPropertyId == property.id,
+                                  expanded:
+                                      _expandedPropertyId == property.id ||
+                                      (_expandedPropertyId == null &&
+                                          widget.initialRoomId != null &&
+                                          property.rooms.any(
+                                            (room) =>
+                                                room.id == widget.initialRoomId,
+                                          )),
                                   selectedRoomIds: _selectedRoomIds,
                                   onPropertyChanged: (_) {},
                                   onExpansionChanged: (expanded) =>

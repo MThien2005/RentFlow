@@ -37,9 +37,24 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   image_picker: ^1.2.2
+  firebase_core: 3.15.2
+  firebase_auth: 5.7.0
+  cloud_firestore: 5.6.12
+  cloud_functions: ^5.6.2
+  http: ^1.6.0
+  crypto: ^3.0.6
+  file_picker: ^11.0.3
+  qr_flutter: ^4.1.0
+  url_launcher: ^6.3.2
+  path_provider: ^2.1.5
+  http_parser: ^4.1.3
+  open_filex: ^5.0.0
+  share_plus: ^12.0.2
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -75,6 +90,7 @@ flutter:
     - assets/images/room_sample.png
     - assets/images/tenant_building_night.png
     - assets/images/tenant_building_day.png
+    - integration_test/fixtures/contract-template-synthetic.pdf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

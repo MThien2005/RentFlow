@@ -20,6 +20,18 @@ class MockOwnerContractRepository implements OwnerContractRepository {
   final RenterRepository _renterRepository;
 
   @override
+  Future<ContractTenant?> findTenantByPhone(String phone) async =>
+      throw UnsupportedError('Chức năng này chưa được kết nối.');
+
+  @override
+  Future<String> createContract(ContractDraft draft) async =>
+      throw UnsupportedError('Chức năng này chưa được kết nối.');
+
+  @override
+  Future<void> terminateContract(ContractTerminationDraft draft) async =>
+      throw UnsupportedError('Thanh lý hợp đồng cần Firestore thật.');
+
+  @override
   Future<OwnerContractDirectory> getDirectory() async {
     final inventory = await _roomRepository.getInventory();
     final directory = await _renterRepository.getDirectory();
@@ -66,6 +78,7 @@ class MockOwnerContractRepository implements OwnerContractRepository {
       endDate: record.endDate,
       monthlyRent: record.monthlyRentVnd,
       moveInDate: record.startDate,
+      startDate: record.startDate,
       moveOutDate: ended ? record.endDate : null,
       representativeTenantId: renter.id,
       tenantName: renter.fullName,

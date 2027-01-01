@@ -23,18 +23,21 @@ final class OwnerContractListLoaded extends OwnerContractListState {
     this.query = '',
     this.state,
     this.propertyId,
+    this.archivedOnly = false,
   });
 
   final OwnerContractDirectory directory;
   final String query;
   final OwnerContractState? state;
   final String? propertyId;
+  final bool archivedOnly;
 
   List<OwnerContract> get visible {
     final text = query.trim().toLowerCase();
     final now = DateTime.now();
     return directory.contracts.where((contract) {
       if (propertyId != null && contract.propertyId != propertyId) return false;
+      if (contract.archived != archivedOnly) return false;
       if (state != null && contract.stateAt(now) != state) return false;
       return text.isEmpty ||
           contract.contractId.toLowerCase().contains(text) ||
@@ -50,11 +53,13 @@ final class OwnerContractListLoaded extends OwnerContractListState {
     bool clearState = false,
     String? propertyId,
     bool clearProperty = false,
+    bool? archivedOnly,
   }) => OwnerContractListLoaded(
     directory: directory ?? this.directory,
     query: query ?? this.query,
     state: clearState ? null : state ?? this.state,
     propertyId: clearProperty ? null : propertyId ?? this.propertyId,
+    archivedOnly: archivedOnly ?? this.archivedOnly,
   );
 }
 
@@ -63,10 +68,16 @@ class OwnerContractListCubit extends Cubit<OwnerContractListState> {
     : super(const OwnerContractListLoading());
 
   final GetOwnerContracts _getContracts;
+  int _generation = 0;
 
   Future<void> load() async {
+    final generation = ++_generation;
+    if (state is OwnerContractListFailure) {
+      emit(const OwnerContractListLoading());
+    }
     try {
       final directory = await _getContracts();
+      if (isClosed || generation != _generation) return;
       final current = state;
       emit(
         current is OwnerContractListLoaded
@@ -74,6 +85,7 @@ class OwnerContractListCubit extends Cubit<OwnerContractListState> {
             : OwnerContractListLoaded(directory: directory),
       );
     } catch (error) {
+      if (isClosed || generation != _generation) return;
       emit(
         OwnerContractListFailure('Không thể tải danh sách hợp đồng: $error'),
       );
@@ -106,6 +118,13 @@ class OwnerContractListCubit extends Cubit<OwnerContractListState> {
             ? current.copyWith(clearProperty: true)
             : current.copyWith(propertyId: propertyId),
       );
+    }
+  }
+
+  void showArchived(bool value) {
+    final current = state;
+    if (current is OwnerContractListLoaded) {
+      emit(current.copyWith(archivedOnly: value, clearState: true, clearProperty: true));
     }
   }
 }

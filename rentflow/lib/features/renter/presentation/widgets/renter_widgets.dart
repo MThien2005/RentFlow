@@ -7,6 +7,8 @@ String renterStatusLabel(RenterStatus status) => switch (status) {
   RenterStatus.renting => 'Đang thuê',
   RenterStatus.expiring => 'Sắp hết hạn',
   RenterStatus.left => 'Đã rời đi',
+  RenterStatus.archived => 'Đã lưu trữ',
+  RenterStatus.unknown => 'Chưa cập nhật',
 };
 
 Color renterStatusColor(RoomPalette palette, RenterStatus status) =>
@@ -14,10 +16,15 @@ Color renterStatusColor(RoomPalette palette, RenterStatus status) =>
       RenterStatus.renting => palette.green,
       RenterStatus.expiring => palette.amber,
       RenterStatus.left => palette.red,
+      RenterStatus.archived => palette.muted,
+      RenterStatus.unknown => palette.muted,
     };
 
-String renterGenderLabel(RenterGender gender) =>
-    gender == RenterGender.male ? 'Nam' : 'Nữ';
+String renterGenderLabel(RenterGender? gender) => switch (gender) {
+  RenterGender.male => 'Nam',
+  RenterGender.female => 'Nữ',
+  null => 'Chưa cập nhật',
+};
 
 void showRenterPlaceholder(BuildContext context, String feature) {
   ScaffoldMessenger.of(context)

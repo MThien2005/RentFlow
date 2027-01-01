@@ -6,6 +6,7 @@ import '../../../dashboard_owner/presentation/widgets/owner_bottom_navigation.da
 import '../../../dashboard_owner/presentation/widgets/owner_list_widgets.dart';
 import '../../../renter/presentation/widgets/renter_widgets.dart';
 import '../../../room/presentation/widgets/room_ui.dart';
+import '../../domain/entities/invoice_creation.dart';
 import '../../domain/entities/owner_invoice.dart';
 import '../bloc/owner_bill_list_cubit.dart';
 import '../widgets/owner_bill_widgets.dart';
@@ -14,11 +15,13 @@ class OwnerBillListPage extends StatefulWidget {
   const OwnerBillListPage({
     this.bottomNavigationBar = const OwnerBottomNavigation(selectedIndex: 4),
     this.detailRoute = AppRoutes.billDetails,
+    this.createRoute,
     super.key,
   });
 
   final Widget bottomNavigationBar;
   final String detailRoute;
+  final String? createRoute;
 
   @override
   State<OwnerBillListPage> createState() => _OwnerBillListPageState();
@@ -47,10 +50,16 @@ class _OwnerBillListPageState extends State<OwnerBillListPage> {
 
   Future<void> _open(String invoiceId) async {
     final cubit = context.read<OwnerBillListCubit>();
-    await Navigator.of(
+    final deleted = await Navigator.of(
       context,
     ).pushNamed(widget.detailRoute, arguments: invoiceId);
+    if (!mounted) return;
     cubit.load();
+    if (deleted == true) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Đã xóa hóa đơn.')));
+    }
   }
 
   @override
@@ -60,6 +69,13 @@ class _OwnerBillListPageState extends State<OwnerBillListPage> {
       backgroundColor: palette.background,
       appBar: ownerAppBar(context, 'Danh sách hóa đơn'),
       bottomNavigationBar: widget.bottomNavigationBar,
+      floatingActionButton: widget.createRoute == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _createInvoice(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Tạo hóa đơn'),
+            ),
       body: BlocBuilder<OwnerBillListCubit, OwnerBillListState>(
         builder: (context, state) => switch (state) {
           OwnerBillListLoading() => Center(
@@ -75,6 +91,43 @@ class _OwnerBillListPageState extends State<OwnerBillListPage> {
         },
       ),
     );
+  }
+
+  Future<void> _createInvoice(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final cubit = context.read<OwnerBillListCubit>();
+    final current = cubit.state;
+    if (current is! OwnerBillListLoaded ||
+        current.directory.properties.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Chưa có nhà trọ để lập hóa đơn.')),
+      );
+      return;
+    }
+    var propertyId = current.propertyId;
+    if (propertyId == null && current.directory.properties.length == 1) {
+      propertyId = current.directory.properties.single.id;
+    }
+    if (propertyId == null) {
+      final selected = await showOwnerPropertyPicker(
+        context,
+        properties: current.directory.properties,
+        selectedId: null,
+      );
+      if (!mounted || selected == null || selected.isEmpty) return;
+      propertyId = selected;
+    }
+    final result = await navigator.pushNamed<String>(
+      widget.createRoute!,
+      arguments: InvoiceCreationRouteArguments(propertyId: propertyId),
+    );
+    if (!mounted || result == null) return;
+    await cubit.load();
+    if (!mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Đã tạo hóa đơn.')));
   }
 
   Widget _content(
@@ -129,11 +182,13 @@ class _OwnerBillListPageState extends State<OwnerBillListPage> {
                   ),
                   const SizedBox(height: 14),
                   if (visible.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 40),
                       child: RenterMessage(
                         icon: Icons.receipt_long_outlined,
-                        title: 'Không tìm thấy hóa đơn phù hợp.',
+                        title: state.directory.invoices.isEmpty
+                            ? 'Chưa có hóa đơn.'
+                            : 'Không tìm thấy hóa đơn phù hợp.',
                       ),
                     )
                   else
@@ -178,7 +233,7 @@ class _Trailing extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            '${formatVnd(invoice.total)}đ',
+            formatVnd(invoice.total),
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
               color: palette.text,
               fontWeight: FontWeight.w800,

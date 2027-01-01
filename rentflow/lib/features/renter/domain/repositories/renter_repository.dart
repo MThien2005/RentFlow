@@ -8,4 +8,6 @@ abstract interface class RenterRepository {
   Future<String> addRenter(RenterDraft draft);
 
   Future<void> updateRenter(String renterId, RenterDraft draft);
+
+  Future<String> removeOrArchiveRenter(String renterId);
 }

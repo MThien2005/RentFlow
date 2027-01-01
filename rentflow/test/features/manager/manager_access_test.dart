@@ -59,4 +59,33 @@ void main() {
       throwsA(isA<ManagerException>()),
     );
   });
+
+  test('utility reading permission independently grants room lookup', () {
+    final assignment = ManagerAssignment(
+      id: 'manager-utility',
+      ownerId: 'owner-1',
+      fullName: 'Utility Manager',
+      email: 'manager@example.invalid',
+      phone: '',
+      propertyId: 'property-1',
+      propertyIds: const {'property-1'},
+      permissions: const {ManagerPermission.utilityReadings},
+      status: ManagerStatus.active,
+      createdAt: DateTime.utc(2026),
+    );
+    final access = ManagerAccess(
+      assignment: assignment,
+      propertyName: 'Assigned property',
+    );
+
+    expect(access.canReadRoomRecords, isTrue);
+    expect(access.can(ManagerPermission.rooms), isFalse);
+    expect(
+      access.canForProperty(
+        ManagerPermission.utilityReadings,
+        'unassigned-property',
+      ),
+      isFalse,
+    );
+  });
 }

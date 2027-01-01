@@ -1,0 +1,17 @@
+{
+  "firestore": {
+    "rules": "firestore.tenant-account-separation.proposed.rules"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9399
+    },
+    "firestore": {
+      "port": 8399
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

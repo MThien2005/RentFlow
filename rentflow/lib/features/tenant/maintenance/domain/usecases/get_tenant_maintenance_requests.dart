@@ -7,4 +7,7 @@ class GetTenantMaintenanceRequests {
 
   Future<List<TenantMaintenanceRequest>> call(String tenantId) =>
       _repository.getRequests(tenantId);
+
+  Stream<List<TenantMaintenanceRequest>> watch(String tenantId) =>
+      _repository.watchRequests(tenantId);
 }

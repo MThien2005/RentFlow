@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-95e7044a-d4a8-4464-be0b-8ac8bc7730d3.rules"
+  }
+}

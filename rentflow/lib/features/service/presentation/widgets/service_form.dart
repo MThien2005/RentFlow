@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../../../core/utils/vn_format.dart';
 import '../../domain/entities/service_records.dart';
 import 'service_step_indicator.dart';
 
@@ -42,7 +42,7 @@ class _ServiceEntryFormState extends State<ServiceEntryForm> {
     final service = widget.initialService;
     _nameController = TextEditingController(text: service?.name ?? '');
     _priceController = TextEditingController(
-      text: service == null ? '' : '${service.priceVnd}',
+      text: service == null ? '' : formatVndDigits(service.priceVnd),
     );
     _descriptionController = TextEditingController(
       text: service?.description ?? '',
@@ -65,7 +65,7 @@ class _ServiceEntryFormState extends State<ServiceEntryForm> {
       ServiceDraft(
         name: _nameController.text.trim(),
         billingType: _billingType,
-        priceVnd: int.parse(_priceController.text.trim()),
+        priceVnd: parseVndAmount(_priceController.text)!,
         unit: _unit,
         description: _descriptionController.text.trim(),
       ),
@@ -168,6 +168,7 @@ class _ServiceEntryFormState extends State<ServiceEntryForm> {
                               const SizedBox(height: 12),
                               DropdownButtonFormField<ServiceBillingType>(
                                 initialValue: _billingType,
+                                isExpanded: true,
                                 decoration: _decoration(
                                   context,
                                   'Loại tính phí *',
@@ -194,14 +195,12 @@ class _ServiceEntryFormState extends State<ServiceEntryForm> {
                               TextFormField(
                                 controller: _priceController,
                                 keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
+                                inputFormatters: const [VndInputFormatter()],
                                 textInputAction: TextInputAction.next,
                                 decoration: _decoration(
                                   context,
                                   'Đơn giá *',
-                                  hint: '100000',
+                                  hint: '100.000',
                                   suffix: Padding(
                                     padding: const EdgeInsets.only(right: 12),
                                     child: Center(
@@ -217,9 +216,7 @@ class _ServiceEntryFormState extends State<ServiceEntryForm> {
                                   ),
                                 ),
                                 validator: (value) {
-                                  final amount = int.tryParse(
-                                    (value ?? '').trim(),
-                                  );
+                                  final amount = parseVndAmount(value);
                                   if (amount == null || amount <= 0) {
                                     return 'Nhập đơn giá lớn hơn 0.';
                                   }
@@ -229,6 +226,7 @@ class _ServiceEntryFormState extends State<ServiceEntryForm> {
                               const SizedBox(height: 12),
                               DropdownButtonFormField<String>(
                                 initialValue: _unit,
+                                isExpanded: true,
                                 decoration: _decoration(
                                   context,
                                   'Đơn vị tính *',

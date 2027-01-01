@@ -1,0 +1,13 @@
+{
+  "firestore": {
+    "rules": "firestore.invoice-utility.production.proposed.rules"
+  },
+  "emulators": {
+    "auth": { "port": 9197 },
+    "firestore": { "port": 8197 },
+    "hub": { "port": 4499 },
+    "logging": { "port": 4599 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

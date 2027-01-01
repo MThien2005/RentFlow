@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-billing-multiservice-e4bc6247-ff7e-4628-9ed6-f9af1ea4b097.rules"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/backups/firestore-production-before-contract-termination-bb41d819-6896-4341-a6c3-d435f5fdf8c8.rules"
+  }
+}

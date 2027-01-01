@@ -1,0 +1,7 @@
+{
+  "project": "rentflow-2026",
+  "release": "projects/rentflow-2026/releases/cloud.firestore",
+  "ruleset": "projects/rentflow-2026/rulesets/fd63b8ea-da26-4632-ad50-e2171db8a355",
+  "sha256": "ef0b390104ab85ec766e168170e2aec391246d04e69074615b88a4a47ba88a73",
+  "backup": "docs/firebase/backups/firestore-production-pre-invoice-room-utility-fd63b8ea-da26-4632-ad50-e2171db8a355.rules"
+}

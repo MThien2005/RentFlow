@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/entities/room_records.dart';
+import '../../../../core/utils/vn_format.dart';
 import 'room_ui.dart';
 
 class FormHeader extends StatelessWidget {
@@ -107,12 +108,14 @@ class PropertyField extends StatelessWidget {
     required this.properties,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
     super.key,
   });
 
   final List<PropertyRecord> properties;
   final String value;
   final ValueChanged<String> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -123,13 +126,23 @@ class PropertyField extends StatelessWidget {
       initialValue: safeValue,
       decoration: roomFieldDecoration(context, 'Nhà trọ'),
       dropdownColor: RoomPalette.of(context).surfaceRaised,
+      isExpanded: true,
       items: [
         for (final property in properties)
-          DropdownMenuItem(value: property.id, child: Text(property.name)),
+          DropdownMenuItem(
+            value: property.id,
+            child: Text(
+              property.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
       ],
-      onChanged: (newValue) {
-        if (newValue != null) onChanged(newValue);
-      },
+      onChanged: !enabled
+          ? null
+          : (newValue) {
+              if (newValue != null) onChanged(newValue);
+            },
     );
   }
 }
@@ -145,6 +158,8 @@ class RoomTextField extends StatelessWidget {
     this.prefixIcon,
     this.maxLines = 1,
     this.inputFormatters,
+    this.currency = false,
+    this.validator,
     super.key,
   });
 
@@ -157,13 +172,15 @@ class RoomTextField extends StatelessWidget {
   final IconData? prefixIcon;
   final int maxLines;
   final List<TextInputFormatter>? inputFormatters;
+  final bool currency;
+  final String? Function(String?)? validator;
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
+      inputFormatters: currency ? const [VndInputFormatter()] : inputFormatters,
       maxLines: maxLines,
       style: TextStyle(color: RoomPalette.of(context).text),
       decoration: roomFieldDecoration(
@@ -176,7 +193,13 @@ class RoomTextField extends StatelessWidget {
       validator: (value) {
         final text = value?.trim() ?? '';
         if (required && text.isEmpty) return 'Vui lòng nhập $label.';
-        if (keyboardType == TextInputType.number &&
+        final customError = validator?.call(value);
+        if (customError != null) return customError;
+        if (currency && text.isNotEmpty && parseVndAmount(text) == null) {
+          return 'Vui lòng nhập số tiền hợp lệ.';
+        }
+        if (!currency &&
+            keyboardType == TextInputType.number &&
             text.isNotEmpty &&
             int.tryParse(text) == null) {
           return 'Vui lòng nhập số hợp lệ.';
@@ -186,6 +209,44 @@ class RoomTextField extends StatelessWidget {
     );
   }
 }
+
+RoomStatus roomStatusFromValue(String value) => switch (value) {
+  'AVAILABLE' => RoomStatus.vacant,
+  'OCCUPIED' => RoomStatus.occupied,
+  'MAINTENANCE' => RoomStatus.maintenance,
+  _ => throw ArgumentError.value(
+    value,
+    'value',
+    'Trạng thái phòng không hợp lệ',
+  ),
+};
+
+String? validateRoomArea(String? value) {
+  final area = double.tryParse(value?.trim() ?? '');
+  if (area == null || !area.isFinite || area <= 0 || area > 100000) {
+    return 'Diện tích phải lớn hơn 0 và không quá 100.000 m².';
+  }
+  return null;
+}
+
+String? validateRoomCode(String? value) =>
+    (value?.trim().length ?? 0) > 120 ? 'Mã phòng tối đa 120 ký tự.' : null;
+
+String? validateRoomFloor(String? value) {
+  final floor = int.tryParse(value?.trim() ?? '');
+  if (floor == null || floor < 0 || floor > 200) {
+    return 'Tầng phải là số nguyên từ 0 đến 200.';
+  }
+  return null;
+}
+
+String? validateOptionalRoomFloor(String? value) {
+  if ((value?.trim() ?? '').isEmpty) return null;
+  return validateRoomFloor(value);
+}
+
+String? validateRoomNote(String? value) =>
+    (value?.trim().length ?? 0) > 2000 ? 'Ghi chú tối đa 2.000 ký tự.' : null;
 
 InputDecoration roomFieldDecoration(
   BuildContext context,

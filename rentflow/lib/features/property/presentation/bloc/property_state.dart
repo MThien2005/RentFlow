@@ -14,11 +14,13 @@ final class PropertyLoaded extends PropertyState {
     required this.portfolio,
     this.searchQuery = '',
     this.statusFilter,
+    this.submitting = false,
   });
 
   final PropertyPortfolio portfolio;
   final String searchQuery;
   final PropertyStatus? statusFilter;
+  final bool submitting;
 
   List<PropertySummary> get visibleProperties {
     final query = searchQuery.trim().toLowerCase();
@@ -36,6 +38,7 @@ final class PropertyLoaded extends PropertyState {
     String? searchQuery,
     PropertyStatus? statusFilter,
     bool clearStatusFilter = false,
+    bool? submitting,
   }) {
     return PropertyLoaded(
       portfolio: portfolio ?? this.portfolio,
@@ -43,6 +46,7 @@ final class PropertyLoaded extends PropertyState {
       statusFilter: clearStatusFilter
           ? null
           : statusFilter ?? this.statusFilter,
+      submitting: submitting ?? this.submitting,
     );
   }
 }

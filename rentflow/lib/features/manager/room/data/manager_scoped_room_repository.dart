@@ -52,4 +52,33 @@ class ManagerScopedRoomRepository implements ManagerRoomRepository {
   @override
   Future<RoomDetail?> getRoomDetail(String roomId) async =>
       (await getInventory()).detailFor(roomId);
+
+  @override
+  Future<void> recordUtilityReading({
+    required String roomId,
+    required int electricityKwh,
+    required int waterM3,
+    required String note,
+    required DateTime periodStart,
+    int? initialElectricityPreviousReading,
+    int? initialWaterPreviousReading,
+  }) async {
+    _access.require(ManagerPermission.utilityReadings);
+    throw StateError('Ghi chỉ số cần kết nối Firestore.');
+  }
+
+  @override
+  Future<void> deleteUtilityReading({
+    required String propertyId,
+    required String readingId,
+  }) {
+    _access.require(ManagerPermission.utilityReadings);
+    if (!_access.owns(propertyId)) {
+      throw StateError('Phòng nằm ngoài phạm vi được giao.');
+    }
+    return _inner.deleteUtilityReading(
+      propertyId: propertyId,
+      readingId: readingId,
+    );
+  }
 }

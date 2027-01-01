@@ -1,20 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rentflow/app/rentflow_app.dart';
 import 'package:rentflow/app/router/app_routes.dart';
 import 'package:rentflow/app/theme/app_theme.dart';
+import 'package:rentflow/features/auth/data/repositories/mock_auth_repository.dart';
+import 'package:rentflow/features/bill/data/repositories/mock_owner_bill_repository.dart';
 import 'package:rentflow/features/dashboard_owner/presentation/widgets/owner_list_widgets.dart';
+import 'package:rentflow/features/dashboard_owner/data/repositories/mock_owner_dashboard_repository.dart';
 import 'package:rentflow/features/auth/presentation/widgets/rentflow_logo.dart';
+import 'package:rentflow/features/maintenance/data/repositories/mock_owner_maintenance_repository.dart';
 import 'package:rentflow/features/property/presentation/widgets/property_editor_dialog.dart';
+import 'package:rentflow/features/service/data/repositories/mock_service_repository.dart';
+import 'package:rentflow/features/tenant/account/data/repositories/mock_tenant_account_repository.dart';
+import 'package:rentflow/features/tenant/bill/data/repositories/mock_tenant_bill_repository.dart';
+import 'package:rentflow/features/tenant/contract/data/repositories/mock_tenant_contract_repository.dart';
+import 'package:rentflow/features/tenant/dashboard/data/repositories/mock_tenant_dashboard_repository.dart';
+import 'package:rentflow/features/tenant/maintenance/data/repositories/mock_tenant_maintenance_repository.dart';
 import 'package:rentflow/main.dart';
+import 'support/mock_property_injection.dart';
 
 void main() {
-  testWidgets('owner can add a renter into a vacant room', (tester) async {
+  testWidgets('owner renter list has no direct add action', (tester) async {
     tester.view.physicalSize = const Size(390, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -28,37 +47,10 @@ void main() {
     ).pushNamed('/owner/tenants');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Thêm người thuê'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.widgetWithText(FilledButton, 'Thêm người thuê'),
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Thêm người thuê'));
-    await tester.pumpAndSettle();
-    expect(find.text('Vui lòng nhập họ và tên.'), findsOneWidget);
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Trịnh Minh Tuấn');
-    await tester.enterText(fields.at(1), '0911222333');
-    await tester.enterText(fields.at(2), 'tuan@gmail.com');
-    await tester.enterText(fields.at(3), '079123456789');
-    await tester.enterText(fields.at(4), 'Nghệ An');
-    await tester.tap(find.text('Chọn ngày sinh'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Phòng trống'));
-    await tester.tap(find.text('Phòng trống'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('A102').last);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.widgetWithText(FilledButton, 'Thêm người thuê'),
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Thêm người thuê'));
-    await tester.pumpAndSettle();
-
     expect(find.text('Quản lý người thuê'), findsOneWidget);
-    expect(find.text('Tất cả (23)'), findsOneWidget);
+    expect(find.text('Tất cả (22)'), findsOneWidget);
+    expect(find.byTooltip('Thêm người thuê'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Thêm người thuê'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -70,7 +62,14 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(
+        MyApp(
+          authRepository: MockAuthRepository(),
+          propertyRepositoryBuilder: mockPropertyRepository,
+          roomRepositoryBuilder: mockRoomRepository,
+          restoreSession: false,
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Chủ nhà / Quản lý'));
       await tester.pumpAndSettle();
@@ -138,7 +137,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      RentFlowApp(
+        authRepository: MockAuthRepository(),
+        tenantAccountRepository: MockTenantAccountRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
@@ -179,6 +186,24 @@ void main() {
     await tester.tap(find.text('Đăng xuất'));
     await tester.pumpAndSettle();
     expect(find.text('Đăng nhập'), findsWidgets);
+    expect(await tester.binding.handlePopRoute(), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('Chỉnh sửa thông tin'), findsNothing);
+    await tester.ensureVisible(find.text('Dùng tài khoản demo'));
+    await tester.tap(find.text('Dùng tài khoản demo'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Cá nhân'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn Văn A'), findsOneWidget);
+    expect(find.text('Nguyễn Văn B'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -189,7 +214,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        tenantContractRepository: MockTenantContractRepository(),
+        tenantMaintenanceRepository: MockTenantMaintenanceRepository(
+          MockTenantContractRepository(),
+        ),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
@@ -237,7 +273,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        tenantBillRepository: MockTenantBillRepository(),
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Dùng tài khoản demo'));
     await tester.tap(find.text('Dùng tài khoản demo'));
@@ -263,7 +307,7 @@ void main() {
     await tester.tap(find.text('Hóa đơn tháng 11/2026'));
     await tester.pumpAndSettle();
     expect(find.text('Chi tiết hóa đơn'), findsOneWidget);
-    expect(find.text('Thanh toán ngay'), findsOneWidget);
+    expect(find.text('Thanh toán online'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -274,7 +318,16 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(
+        MyApp(
+          authRepository: MockAuthRepository(),
+          tenantContractRepository: MockTenantContractRepository(),
+          tenantDashboardRepository: MockTenantDashboardRepository(),
+          propertyRepositoryBuilder: mockPropertyRepository,
+          roomRepositoryBuilder: mockRoomRepository,
+          restoreSession: false,
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Dùng tài khoản demo'));
       await tester.tap(find.text('Dùng tài khoản demo'));
@@ -293,8 +346,12 @@ void main() {
       expect(find.text('Hợp đồng #HD0018'), findsOneWidget);
       expect(find.text('Đang hiệu lực'), findsOneWidget);
       expect(find.text('Đã hết hạn'), findsNothing);
-      await tester.ensureVisible(find.text('Xem chi tiết'));
-      await tester.tap(find.text('Xem chi tiết'));
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Xem chi tiết').first),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xem chi tiết').first);
       await tester.pumpAndSettle();
       expect(find.text('Chi tiết hợp đồng'), findsOneWidget);
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
@@ -308,8 +365,12 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Tải hợp đồng'));
-      await tester.tap(find.text('Tải hợp đồng'));
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Tải hợp đồng').first),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tải hợp đồng').first);
       await tester.pump();
       expect(find.text('Tải hợp đồng đang được xây dựng.'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -331,7 +392,15 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(
+        MyApp(
+          authRepository: MockAuthRepository(),
+          tenantDashboardRepository: MockTenantDashboardRepository(),
+          propertyRepositoryBuilder: mockPropertyRepository,
+          roomRepositoryBuilder: mockRoomRepository,
+          restoreSession: false,
+        ),
+      );
       await tester.pumpAndSettle();
 
       Semantics role(String label) => tester.widget<Semantics>(
@@ -447,7 +516,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        ownerDashboardRepository: MockOwnerDashboardRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
@@ -574,7 +651,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        ownerDashboardRepository: MockOwnerDashboardRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Chủ nhà / Quản lý'));
@@ -595,8 +680,19 @@ void main() {
     await tester.tap(moreAction);
     await tester.pumpAndSettle();
 
-    expect(find.text('Đang hoàn thiện'), findsOneWidget);
-    expect(find.text('Truy cập nhanh'), findsOneWidget);
+    expect(find.text('Đang hoàn thiện'), findsNothing);
+    expect(
+      find.text(
+        'Đây là màn hình chờ để nối nghiệp vụ trong bước phát triển tiếp theo.',
+      ),
+      findsNothing,
+    );
+    expect(find.text('Quản lý vận hành'), findsOneWidget);
+    expect(find.text('Thống kê & báo cáo'), findsOneWidget);
+    expect(find.text('Quản lý nhân sự'), findsOneWidget);
+    expect(find.text('Hóa đơn'), findsOneWidget);
+    expect(find.text('Yêu cầu sửa chữa'), findsOneWidget);
+    expect(find.text('Nhân viên'), findsOneWidget);
   });
 
   testWidgets(
@@ -607,7 +703,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(
+        MyApp(
+          authRepository: MockAuthRepository(),
+          propertyRepositoryBuilder: mockPropertyRepository,
+          roomRepositoryBuilder: mockRoomRepository,
+          serviceRepositoryBuilder: (context) => MockServiceRepository(
+            roomRepository: mockRoomRepository(context),
+          ),
+          restoreSession: false,
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Chủ nhà / Quản lý'));
       await tester.pumpAndSettle();
@@ -645,7 +751,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        ownerDashboardRepository: MockOwnerDashboardRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -676,7 +790,8 @@ void main() {
     await tester.ensureVisible(find.text('Lịch sử'));
     await tester.tap(find.text('Lịch sử'));
     await tester.pumpAndSettle();
-    expect(find.text('Chưa có lịch sử thay đổi'), findsOneWidget);
+    expect(find.text('Kỳ trước'), findsOneWidget);
+    expect(find.text('Kỳ hiện tại'), findsOneWidget);
   });
 
   testWidgets('home navigation returns from property and room screens', (
@@ -687,7 +802,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        ownerDashboardRepository: MockOwnerDashboardRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -720,7 +843,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -752,7 +882,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -779,6 +916,7 @@ void main() {
       find.byType(DropdownButtonFormField<String>).first,
     );
     expect(propertyDropdown.initialValue, 'property-a');
+    await tester.ensureVisible(find.text('Hủy'));
     await tester.tap(find.text('Hủy'));
     await tester.pumpAndSettle();
 
@@ -795,7 +933,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -827,7 +972,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -849,7 +1001,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.widgetWithText(TextFormField, 'Ghi chú'), findsOneWidget);
-    expect(find.text('Tầng'), findsNothing);
+    expect(find.text('Tầng'), findsOneWidget);
     expect(find.text('Loại phòng'), findsNothing);
   });
 
@@ -859,7 +1011,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -885,6 +1044,12 @@ void main() {
     expect(find.text('OCCUPIED – Đang thuê'), findsOneWidget);
     expect(find.text('AVAILABLE – Trống'), findsOneWidget);
     expect(find.text('MAINTENANCE – Bảo trì'), findsOneWidget);
+    await tester.ensureVisible(find.text('MAINTENANCE – Bảo trì'));
+    await tester.tap(find.text('MAINTENANCE – Bảo trì'));
+    await tester.ensureVisible(find.text('Cập nhật'));
+    await tester.tap(find.text('Cập nhật'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bảo trì'), findsWidgets);
   });
 
   testWidgets('owner contracts, bills, maintenance and revenue screens work', (
@@ -895,7 +1060,22 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      RentFlowApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        contractRepositoryBuilder: mockContractRepository,
+        ownerBillRepositoryBuilder: (context) => MockOwnerBillRepository(
+          roomRepository: mockRoomRepository(context),
+        ),
+        ownerMaintenanceRepositoryBuilder: (context) =>
+            MockOwnerMaintenanceRepository(
+              roomRepository: mockRoomRepository(context),
+            ),
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();
@@ -909,8 +1089,13 @@ void main() {
     navigator.pushNamed('/owner/revenue');
     await tester.pumpAndSettle();
     expect(find.text('Quản lý doanh thu'), findsOneWidget);
-    expect(find.text('Doanh thu thực thu'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Năm nay'));
+    expect(
+      find.text('Chỉ hóa đơn đã thanh toán được tính là doanh thu thực thu.'),
+      findsOneWidget,
+    );
+    final yearFilter = find.widgetWithText(ChoiceChip, 'Năm nay');
+    await tester.ensureVisible(yearFilter);
+    await tester.tap(yearFilter);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     navigator.pop();
@@ -955,7 +1140,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(
+      MyApp(
+        authRepository: MockAuthRepository(),
+        propertyRepositoryBuilder: mockPropertyRepository,
+        roomRepositoryBuilder: mockRoomRepository,
+        restoreSession: false,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Chủ nhà / Quản lý'));
     await tester.pumpAndSettle();

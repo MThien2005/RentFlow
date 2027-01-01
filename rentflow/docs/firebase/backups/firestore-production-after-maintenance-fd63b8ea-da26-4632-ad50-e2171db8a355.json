@@ -1,0 +1,9 @@
+{
+  "project_id": "rentflow-2026",
+  "release": "projects/rentflow-2026/releases/cloud.firestore",
+  "ruleset_id": "fd63b8ea-da26-4632-ad50-e2171db8a355",
+  "sha256": "ef0b390104ab85ec766e168170e2aec391246d04e69074615b88a4a47ba88a73",
+  "verified_at": "2026-12-17T08:50:27.849Z",
+  "source": "Firebase Rules API via Firebase CLI authentication",
+  "bytes": 86443
+}

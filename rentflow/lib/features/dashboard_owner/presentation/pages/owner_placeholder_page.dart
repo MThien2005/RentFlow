@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import '../../../../app/router/app_routes.dart';
 import '../../../../app/router/owner_sections.dart';
 import '../../../../app/theme/app_theme.dart';
+import 'other_functions_page.dart';
+import 'owner_notifications_page.dart';
 
 class OwnerPlaceholderPage extends StatelessWidget {
   const OwnerPlaceholderPage({required this.section, super.key});
@@ -13,6 +15,12 @@ class OwnerPlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (section.route == AppRoutes.notifications) {
+      return const OwnerNotificationsPage();
+    }
+    if (section.route == AppRoutes.more) {
+      return const OtherFunctionsPage();
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -77,16 +85,27 @@ class _PageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
-    final links = section.isDirectory
-        ? OwnerSections.directory
-        : section.route == AppRoutes.tasks
+    if (section.isDirectory) {
+      return ListView(
+        key: const ValueKey('owner-more-directory'),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        children: [
+          for (final group in OwnerSections.directoryGroups) ...[
+            _DirectoryGroup(group: group, isIOS: isIOS),
+            const SizedBox(height: 20),
+          ],
+        ],
+      );
+    }
+
+    final links = section.route == AppRoutes.tasks
         ? OwnerSections.taskLinks
         : const <OwnerSection>[];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       children: [
-        _PlaceholderMessage(section: section),
+        _SectionSummaryCard(section: section),
         if (links.isNotEmpty) ...[
           const SizedBox(height: 24),
           Text(
@@ -109,8 +128,138 @@ class _PageBody extends StatelessWidget {
   }
 }
 
-class _PlaceholderMessage extends StatelessWidget {
-  const _PlaceholderMessage({required this.section});
+class _DirectoryGroup extends StatelessWidget {
+  const _DirectoryGroup({required this.group, required this.isIOS});
+
+  final OwnerSectionGroup group;
+  final bool isIOS;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 10),
+          child: Text(
+            group.title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        Material(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              children: [
+                for (var index = 0; index < group.sections.length; index++) ...[
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      indent: 68,
+                      color: colors.outlineVariant.withValues(alpha: .72),
+                    ),
+                  _DirectoryItem(
+                    section: group.sections[index],
+                    isIOS: isIOS,
+                    onTap: () => Navigator.of(
+                      context,
+                    ).pushNamed(group.sections[index].route),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DirectoryItem extends StatelessWidget {
+  const _DirectoryItem({
+    required this.section,
+    required this.isIOS,
+    required this.onTap,
+  });
+
+  final OwnerSection section;
+  final bool isIOS;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(section.icon, color: colors.primary, size: 22),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    section.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    section.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              isIOS ? CupertinoIcons.chevron_right : Icons.chevron_right,
+              size: 19,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionSummaryCard extends StatelessWidget {
+  const _SectionSummaryCard({required this.section});
 
   final OwnerSection section;
 
@@ -142,8 +291,8 @@ class _PlaceholderMessage extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Đang hoàn thiện',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            section.title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: colors.onSurface,
               fontWeight: FontWeight.w700,
             ),
@@ -155,11 +304,6 @@ class _PlaceholderMessage extends StatelessWidget {
               color: colors.onSurfaceVariant,
               height: 1.45,
             ),
-          ),
-          const SizedBox(height: 13),
-          Text(
-            'Đây là màn hình chờ để nối nghiệp vụ trong bước phát triển tiếp theo.',
-            style: TextStyle(color: colors.onSurfaceVariant, height: 1.4),
           ),
         ],
       ),

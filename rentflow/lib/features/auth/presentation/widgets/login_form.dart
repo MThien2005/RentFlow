@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../domain/entities/auth_user.dart';
+import 'auth_primary_button.dart';
 import 'auth_text_field.dart';
+import 'registration_form.dart';
 import 'social_login_button.dart';
 
 enum AuthIntent { google, phone }
@@ -18,6 +20,8 @@ class LoginForm extends StatefulWidget {
     required this.onAuthIntent,
     required this.onSignIn,
     this.isSubmitting = false,
+    this.onRegister,
+    this.onResetPassword,
     super.key,
   });
 
@@ -25,6 +29,8 @@ class LoginForm extends StatefulWidget {
   final ValueChanged<AuthIntent> onAuthIntent;
   final void Function(String username, String password, UserRole role) onSignIn;
   final bool isSubmitting;
+  final void Function(String, String, String, String, UserRole)? onRegister;
+  final Future<String> Function(String)? onResetPassword;
 
   @override
   State<LoginForm> createState() => _LoginFormState();
@@ -36,6 +42,7 @@ class _LoginFormState extends State<LoginForm> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   _LoginRole _selectedRole = _LoginRole.tenant;
+  bool _showRegistration = false;
 
   @override
   void dispose() {
@@ -45,6 +52,7 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _submit() {
+    if (widget.isSubmitting) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (!(_signInFormKey.currentState?.validate() ?? false)) return;
     widget.onSignIn(
@@ -73,8 +81,47 @@ class _LoginFormState extends State<LoginForm> {
           onChanged: (role) => setState(() => _selectedRole = role),
         ),
         const SizedBox(height: 10),
-        _AuthTabs(isDark: isDark),
-        const SizedBox(height: 10),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: _showRegistration
+              ? RegistrationForm(
+                  key: const ValueKey('registration-form'),
+                  isDark: isDark,
+                  onBackToSignIn: () => setState(() {
+                    _showRegistration = false;
+                  }),
+                  onUnavailable: _showRegistrationUnavailable,
+                  onRegister: widget.onRegister,
+                  role: _selectedRole == _LoginRole.tenant
+                      ? UserRole.tenant
+                      : UserRole.owner,
+                  isSubmitting: widget.isSubmitting,
+                )
+              : _signInContent(
+                  key: const ValueKey('sign-in-form'),
+                  context: context,
+                  isDark: isDark,
+                  secondaryText: secondaryText,
+                  divider: divider,
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _signInContent({
+    required Key key,
+    required BuildContext context,
+    required bool isDark,
+    required Color secondaryText,
+    required Color divider,
+  }) {
+    return Column(
+      key: key,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         AutofillGroup(
           child: Form(
             key: _signInFormKey,
@@ -84,8 +131,12 @@ class _LoginFormState extends State<LoginForm> {
               children: [
                 AuthTextField(
                   controller: _identityController,
-                  label: 'Email hoặc số điện thoại',
-                  hint: 'Email hoặc số điện thoại',
+                  label: widget.onRegister == null
+                      ? 'Email hoặc số điện thoại'
+                      : 'Email',
+                  hint: widget.onRegister == null
+                      ? 'Email hoặc số điện thoại'
+                      : 'Email',
                   icon: Icons.mail_outline_rounded,
                   iosIcon: CupertinoIcons.envelope,
                   isDark: isDark,
@@ -94,7 +145,14 @@ class _LoginFormState extends State<LoginForm> {
                     AutofillHints.username,
                     AutofillHints.email,
                   ],
-                  validator: _validateIdentity,
+                  validator: widget.onRegister == null
+                      ? _validateIdentity
+                      : (value) =>
+                            RegExp(
+                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                            ).hasMatch(value?.trim() ?? '')
+                            ? null
+                            : 'Email chưa đúng định dạng.',
                   onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                 ),
                 const SizedBox(height: 10),
@@ -121,14 +179,38 @@ class _LoginFormState extends State<LoginForm> {
           ),
         ),
         const SizedBox(height: 4),
-        _UnavailableRecovery(isDark: isDark),
+        if (widget.onResetPassword == null)
+          _UnavailableRecovery(isDark: isDark)
+        else
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () async {
+                final email = _identityController.text.trim();
+                if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Vui lòng nhập email hợp lệ.'),
+                    ),
+                  );
+                  return;
+                }
+                final message = await widget.onResetPassword!(email);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(message)));
+              },
+              child: const Text('Quên mật khẩu?'),
+            ),
+          ),
         const SizedBox(height: 6),
-        _PrimaryAuthButton(
+        AuthPrimaryButton(
           label: 'Đăng nhập',
           isLoading: widget.isSubmitting,
           onPressed: _submit,
         ),
-        if (kDebugMode) ...[
+        if (kDebugMode && widget.onRegister == null) ...[
           const SizedBox(height: 10),
           _DemoCredentials(
             isDark: isDark,
@@ -202,8 +284,30 @@ class _LoginFormState extends State<LoginForm> {
             );
           },
         ),
+        const SizedBox(height: 18),
+        _RegistrationPrompt(
+          isDark: isDark,
+          onTap: () => setState(() => _showRegistration = true),
+        ),
       ],
     );
+  }
+
+  void _showRegistrationUnavailable() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: const Text(
+            'Đăng ký chưa được kết nối. Thông tin chưa được lưu.',
+          ),
+          backgroundColor: widget.isDark
+              ? const Color(0xFF17263A)
+              : const Color(0xFF20334A),
+        ),
+      );
   }
 
   String? _validateIdentity(String? value) {
@@ -437,117 +541,6 @@ class _DemoCredentials extends StatelessWidget {
   }
 }
 
-class _AuthTabs extends StatelessWidget {
-  const _AuthTabs({required this.isDark});
-
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    const active = Colors.white;
-    final inactive = isDark
-        ? RentFlowPalette.darkMuted
-        : RentFlowPalette.lightMuted;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final tabHeight = (36 * textScale + 14).clamp(54.0, 140.0).toDouble();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? RentFlowPalette.darkInput : RentFlowPalette.lightInput,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: isDark
-              ? RentFlowPalette.darkBorder
-              : RentFlowPalette.lightBorder,
-        ),
-      ),
-      child: Row(
-        children: [
-          _AuthTab(
-            label: 'Đăng nhập',
-            selected: true,
-            textColor: active,
-            height: tabHeight,
-          ),
-          _AuthTab(
-            label: 'Đăng ký',
-            status: 'Chưa khả dụng',
-            selected: false,
-            textColor: inactive,
-            height: tabHeight,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AuthTab extends StatelessWidget {
-  const _AuthTab({
-    required this.label,
-    required this.selected,
-    required this.textColor,
-    required this.height,
-    this.status,
-  });
-
-  final String label;
-  final bool selected;
-  final Color textColor;
-  final double height;
-  final String? status;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Semantics(
-        container: true,
-        label: status == null ? label : '$label. $status',
-        selected: selected,
-        enabled: false,
-        child: ExcludeSemantics(
-          child: Container(
-            height: height,
-            decoration: BoxDecoration(
-              color: selected ? RentFlowPalette.accent : Colors.transparent,
-              borderRadius: BorderRadius.circular(25),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: RentFlowTypography.control(context).copyWith(
-                    color: textColor,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-                if (status != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    status!,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: RentFlowTypography.supporting(
-                      context,
-                    ).copyWith(color: textColor),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _UnavailableRecovery extends StatelessWidget {
   const _UnavailableRecovery({required this.isDark});
 
@@ -590,88 +583,40 @@ class _UnavailableRecovery extends StatelessWidget {
   }
 }
 
-class _PrimaryAuthButton extends StatelessWidget {
-  const _PrimaryAuthButton({
-    required this.label,
-    required this.onPressed,
-    required this.isLoading,
-  });
+class _RegistrationPrompt extends StatelessWidget {
+  const _RegistrationPrompt({required this.isDark, required this.onTap});
 
-  final String label;
-  final VoidCallback onPressed;
-  final bool isLoading;
+  final bool isDark;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
-    final child = isLoading
-        ? Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Đang đăng nhập',
-                style: RentFlowTypography.control(
-                  context,
-                ).copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-              ),
-            ],
-          )
-        : Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                style: RentFlowTypography.control(
-                  context,
-                ).copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(width: 10),
-              Icon(
-                isIOS
-                    ? CupertinoIcons.arrow_right
-                    : Icons.arrow_forward_rounded,
-                size: 19,
-                color: Colors.white,
-              ),
-            ],
-          );
-
-    return SizedBox(
-      height: 54,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [Color(0xFF00A8E8), Color(0xFF145BD1)],
+    final muted = isDark
+        ? RentFlowPalette.darkMuted
+        : RentFlowPalette.lightMuted;
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            'Chưa có tài khoản? ',
+            style: RentFlowTypography.body(context).copyWith(color: muted),
           ),
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: isIOS
-            ? CupertinoButton(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(0, 54),
-                borderRadius: BorderRadius.circular(15),
-                onPressed: isLoading ? null : onPressed,
-                child: child,
-              )
-            : Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
-                  onTap: isLoading ? null : onPressed,
-                  borderRadius: BorderRadius.circular(15),
-                  child: Center(child: child),
-                ),
-              ),
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: RentFlowPalette.accentBright,
+            ),
+            child: const Text(
+              'Đăng ký ngay',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
       ),
     );
   }

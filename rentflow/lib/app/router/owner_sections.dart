@@ -18,6 +18,13 @@ class OwnerSection {
   final bool isDirectory;
 }
 
+class OwnerSectionGroup {
+  const OwnerSectionGroup({required this.title, required this.sections});
+
+  final String title;
+  final List<OwnerSection> sections;
+}
+
 abstract final class OwnerSections {
   static const houses = OwnerSection(
     route: AppRoutes.houses,
@@ -110,16 +117,13 @@ abstract final class OwnerSections {
     more,
   ];
 
-  static const directory = <OwnerSection>[
-    services,
-    bills,
-    tenants,
-    managers,
-    contracts,
-    revenue,
-    maintenance,
-    notifications,
-    profile,
+  static const directoryGroups = <OwnerSectionGroup>[
+    OwnerSectionGroup(
+      title: 'Vận hành',
+      sections: <OwnerSection>[tenants, contracts, maintenance],
+    ),
+    OwnerSectionGroup(title: 'Tài chính', sections: <OwnerSection>[bills]),
+    OwnerSectionGroup(title: 'Nhân sự', sections: <OwnerSection>[managers]),
   ];
 
   static const taskLinks = <OwnerSection>[bills, maintenance, contracts];

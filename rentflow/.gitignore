@@ -33,6 +33,12 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local-only Firebase Staging integration credentials
+.env.staging.test
+
+# Private Production migration backups contain contract and payment records.
+docs/firebase/backups/rentflow-2026-migration-data-*.json
+
 # Symbolication related
 app.*.symbols
 

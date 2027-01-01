@@ -6,6 +6,7 @@ abstract final class AppRoutes {
   static const tenantAccount = '/tenant/account';
   static const tenantProfileEdit = '/tenant/account/profile';
   static const tenantSettings = '/tenant/account/settings';
+  static const tenantLink = '/tenant/account/link';
   static const tenantMaintenance = '/tenant/maintenance';
   static const tenantMaintenanceDetail = '/tenant/maintenance/detail';
   static const tenantMaintenanceCreate = '/tenant/maintenance/create';
@@ -31,10 +32,13 @@ abstract final class AppRoutes {
   static const managers = '/owner/managers';
   static const managerDetails = '/owner/managers/detail';
   static const managerForm = '/owner/managers/form';
+  static const managerActivation = '/auth/manager-activation';
   static const contracts = '/owner/contracts';
   static const contractDetails = '/owner/contracts/detail';
+  static const contractTermination = '/owner/contracts/terminate';
   static const bills = '/owner/bills';
   static const billDetails = '/owner/bills/detail';
+  static const billCreate = '/owner/bills/create';
   static const revenue = '/owner/revenue';
   static const maintenance = '/owner/maintenance';
   static const maintenanceDetails = '/owner/maintenance/detail';
@@ -42,6 +46,8 @@ abstract final class AppRoutes {
   static const profile = '/owner/profile';
   static const tasks = '/owner/tasks';
   static const more = '/owner/more';
+  static const paymentSetup = '/owner/payment-setup';
+  static const contractDocuments = '/owner/contracts/documents';
   static const managerHome = '/manager/home';
   static const managerRooms = '/manager/rooms';
   static const managerRoomDetail = '/manager/rooms/detail';
@@ -51,8 +57,15 @@ abstract final class AppRoutes {
   static const managerContractDetail = '/manager/contracts/detail';
   static const managerBills = '/manager/bills';
   static const managerBillDetail = '/manager/bills/detail';
+  static const managerBillCreate = '/manager/bills/create';
   static const managerMaintenance = '/manager/maintenance';
   static const managerMaintenanceDetail = '/manager/maintenance/detail';
   static const managerNotifications = '/manager/notifications';
   static const managerAccount = '/manager/account';
+  static const managerMore = '/manager/more';
+  static const managerServiceAdd = '/manager/services/add';
+  static const managerServiceScope = '/manager/services/scope';
+  static const managerServices = '/manager/services';
+  static const managerServiceDetail = '/manager/services/detail';
+  static const managerServiceEdit = '/manager/services/edit';
 }

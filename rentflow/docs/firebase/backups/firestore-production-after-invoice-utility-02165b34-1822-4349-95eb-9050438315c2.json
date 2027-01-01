@@ -1,0 +1,13 @@
+{
+  "project": "rentflow-2026",
+  "releaseName": "projects/rentflow-2026/releases/cloud.firestore",
+  "rulesetName": "projects/rentflow-2026/rulesets/02165b34-1822-4349-95eb-9050438315c2",
+  "sha256": "4eb1ac48fa2bba296ea1517e81f2533ee5b329119ebf21419cfccfe8363f9a29",
+  "source": "Firebase Rules API after Rules-only deploy",
+  "verifiedAt": "2026-12-23T15:12:37.280Z",
+  "files": [
+    {
+      "name": "firestore.invoice-utility.production.proposed.rules"
+    }
+  ]
+}

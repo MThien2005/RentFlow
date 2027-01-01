@@ -37,6 +37,8 @@ class MockPropertyRepository implements PropertyRepository {
       _dataSource.updateProperty(property);
 
   @override
-  Future<void> deleteProperty(String propertyId) async =>
-      _dataSource.deleteProperty(propertyId);
+  Future<PropertyRemovalAction> deleteProperty(String propertyId) async {
+    _dataSource.deleteProperty(propertyId);
+    return PropertyRemovalAction.deleted;
+  }
 }

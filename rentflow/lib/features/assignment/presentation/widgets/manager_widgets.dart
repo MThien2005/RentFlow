@@ -8,6 +8,7 @@ Color managerStatusColor(RoomPalette palette, ManagerStatus status) =>
       ManagerStatus.active => palette.green,
       ManagerStatus.pending => palette.amber,
       ManagerStatus.suspended => palette.red,
+      ManagerStatus.revoked => palette.muted,
     };
 
 IconData managerPermissionIcon(ManagerPermission permission) =>
@@ -18,6 +19,8 @@ IconData managerPermissionIcon(ManagerPermission permission) =>
       ManagerPermission.bills => Icons.receipt_long_outlined,
       ManagerPermission.maintenance => Icons.build_outlined,
       ManagerPermission.revenue => Icons.bar_chart_rounded,
+      ManagerPermission.services => Icons.tune_rounded,
+      ManagerPermission.utilityReadings => Icons.electric_meter_rounded,
     };
 
 class ManagerPermissionSwitch extends StatelessWidget {

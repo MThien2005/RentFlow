@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "docs/firebase/renter-maintenance/production-baseline-1170d2b7-7a5b-4384-9e45-a6b05c44a470.rules"
+  }
+}

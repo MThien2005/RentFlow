@@ -22,7 +22,7 @@ class UpdateTenantProfile {
     final error =
         validateName(profile.fullName) ??
         validatePhone(profile.phone) ??
-        (profile.birthDate.isAfter(DateTime.now())
+        (profile.birthDate?.isAfter(DateTime.now()) == true
             ? 'Ngày sinh không hợp lệ.'
             : null);
     if (error != null) throw TenantProfileException(error);

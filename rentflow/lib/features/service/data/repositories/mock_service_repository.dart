@@ -50,4 +50,7 @@ class MockServiceRepository implements ServiceRepository {
   @override
   Future<ServiceItem> setStatus(String serviceId, ServiceStatus status) async =>
       _dataSource.setStatus(serviceId, status);
+
+  @override
+  Future<String> removeOrArchiveService(String serviceId) async => 'ARCHIVED';
 }

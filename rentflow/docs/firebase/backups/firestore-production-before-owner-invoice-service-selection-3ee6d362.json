@@ -1,0 +1,8 @@
+{
+  "projectId": "rentflow-2026",
+  "rulesetId": "3ee6d362-4c43-4436-88ab-7e8140bcdd69",
+  "sha256": "e3db25d32f8df16faea1b6f27d7ba00201e798563c5ca39dbdd1a2e79ab9dc15",
+  "source": "Firebase Rules API",
+  "proposalFile": "firestore.billing-end-to-end.proposed.rules",
+  "backupFile": "firestore-production-before-owner-invoice-service-selection-3ee6d362.rules"
+}

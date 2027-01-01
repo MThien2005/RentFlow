@@ -10,9 +10,14 @@ import '../widgets/service_status_badge.dart';
 import '../widgets/service_ui.dart';
 
 class ServiceDetailPage extends StatelessWidget {
-  const ServiceDetailPage({required this.serviceId, super.key});
+  const ServiceDetailPage({
+    required this.serviceId,
+    this.managerMode = false,
+    super.key,
+  });
 
   final String serviceId;
+  final bool managerMode;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +28,7 @@ class ServiceDetailPage extends StatelessWidget {
           appBar: AppBar(
             leading: IconButton(
               tooltip: 'Quay lại',
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: () => Navigator.of(context).maybePop<void>(),
               icon: const Icon(Icons.arrow_back_ios_new_rounded),
             ),
             title: const Text('Chi tiết dịch vụ'),
@@ -32,9 +37,12 @@ class ServiceDetailPage extends StatelessWidget {
               if (service != null)
                 IconButton(
                   tooltip: 'Chỉnh sửa dịch vụ',
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pushNamed(AppRoutes.serviceEdit, arguments: service.id),
+                  onPressed: () => Navigator.of(context).pushNamed<void>(
+                    managerMode
+                        ? AppRoutes.managerServiceEdit
+                        : AppRoutes.serviceEdit,
+                    arguments: service.id,
+                  ),
                   icon: const Icon(Icons.edit_outlined),
                 ),
               if (service != null)
@@ -42,11 +50,16 @@ class ServiceDetailPage extends StatelessWidget {
                   tooltip: 'Thao tác khác',
                   onSelected: (action) {
                     if (action == 'edit') {
-                      Navigator.of(
-                        context,
-                      ).pushNamed(AppRoutes.serviceEdit, arguments: service.id);
+                      Navigator.of(context).pushNamed<void>(
+                        managerMode
+                            ? AppRoutes.managerServiceEdit
+                            : AppRoutes.serviceEdit,
+                        arguments: service.id,
+                      );
                     } else if (action == 'toggle') {
                       _changeServiceStatus(context, service);
+                    } else if (action == 'remove') {
+                      _removeService(context, service);
                     }
                   },
                   itemBuilder: (context) => [
@@ -62,6 +75,11 @@ class ServiceDetailPage extends StatelessWidget {
                             : 'Khôi phục áp dụng',
                       ),
                     ),
+                    if (!managerMode)
+                      const PopupMenuItem(
+                        value: 'remove',
+                        child: Text('Xóa hoặc lưu trữ dịch vụ'),
+                      ),
                   ],
                 ),
             ],
@@ -72,6 +90,48 @@ class ServiceDetailPage extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+Future<void> _removeService(BuildContext context, ServiceItem service) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Xóa dịch vụ?'),
+      content: const Text(
+        'Dịch vụ chưa từng áp dụng sẽ được xóa. Nếu đã có phòng áp dụng hoặc hóa đơn sử dụng, RentFlow sẽ giữ lịch sử và ngừng áp dụng dịch vụ.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Tiếp tục'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    final action = await context.read<ServiceCubit>().removeService(service.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          action == 'DELETED'
+              ? 'Đã xóa dịch vụ.'
+              : 'Dịch vụ có lịch sử nên đã được lưu trữ và ngừng áp dụng.',
+        ),
+      ),
+    );
+    Navigator.of(context).pop();
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Không thể xử lý dịch vụ: $error')));
   }
 }
 
@@ -172,7 +232,9 @@ class _ServiceDetails extends StatelessWidget {
                           ),
                           ServiceInfoCard(
                             label: 'Đã tính trong hóa đơn',
-                            value: '${service.invoicesCalculated} hóa đơn',
+                            value: service.invoicesCalculated == null
+                                ? 'Chưa có dữ liệu'
+                                : '${service.invoicesCalculated} hóa đơn',
                             icon: Icons.receipt_long_outlined,
                           ),
                         ],

@@ -10,6 +10,11 @@ void _requireOwner(AuthUser actor) {
   }
 }
 
+/// `AuthUser.id` is the Users document ID. ManagerAssignments.owner_id is the
+/// Firebase Owner UID, so production operations must use the authenticated UID
+/// when the Auth repository provides it. Mock sessions may omit `authUid`.
+String _ownerFirebaseUid(AuthUser actor) => actor.authUid ?? actor.id;
+
 Future<ManagerAssignment> _owned(
   ManagerAssignmentRepository repository,
   AuthUser actor,
@@ -17,7 +22,7 @@ Future<ManagerAssignment> _owned(
 ) async {
   _requireOwner(actor);
   final manager = await repository.getManager(managerId);
-  if (manager == null || manager.ownerId != actor.id) {
+  if (manager == null || manager.ownerId != _ownerFirebaseUid(actor)) {
     throw const ManagerException('Không tìm thấy quản lý viên.');
   }
   return manager;
@@ -49,7 +54,7 @@ class GetManagers {
 
   Future<ManagerDirectory> call(AuthUser actor) {
     _requireOwner(actor);
-    return _repository.getDirectory(actor.id);
+    return _repository.getDirectory(_ownerFirebaseUid(actor));
   }
 }
 
@@ -74,10 +79,18 @@ class CreateManager {
         ManagerValidator.email(draft.email) ??
         ManagerValidator.phone(draft.phone);
     if (error != null) throw ManagerException(error);
-    if (draft.propertyId == null) {
-      throw const ManagerException('Chọn nhà trọ được phân công.');
+    if (draft.assignedPropertyIds.isEmpty) {
+      throw const ManagerException('Chọn ít nhất một nhà trọ được phân công.');
     }
-    return _repository.create(actor.id, draft);
+    final ownerUid = _ownerFirebaseUid(actor);
+    final directory = await _repository.getDirectory(ownerUid);
+    final ownedIds = {for (final property in directory.properties) property.id};
+    if (!ownedIds.containsAll(draft.assignedPropertyIds)) {
+      throw const ManagerException(
+        'Nhà trọ được chọn không thuộc sở hữu của bạn.',
+      );
+    }
+    return _repository.create(ownerUid, draft);
   }
 }
 
@@ -120,11 +133,40 @@ class ChangeManagerProperty {
     String propertyId,
   ) async {
     final manager = await _owned(_repository, actor, managerId);
-    final directory = await _repository.getDirectory(actor.id);
+    final directory = await _repository.getDirectory(_ownerFirebaseUid(actor));
     if (!directory.properties.any((p) => p.id == propertyId)) {
       throw const ManagerException('Nhà trọ không thuộc quyền sở hữu của bạn.');
     }
-    return _repository.update(manager.copyWith(propertyId: propertyId));
+    return _repository.update(
+      manager.copyWith(propertyId: propertyId, propertyIds: {propertyId}),
+    );
+  }
+}
+
+class ChangeManagerProperties {
+  const ChangeManagerProperties(this._repository);
+
+  final ManagerAssignmentRepository _repository;
+
+  Future<ManagerAssignment> call(
+    AuthUser actor,
+    String managerId,
+    Set<String> propertyIds,
+  ) async {
+    final manager = await _owned(_repository, actor, managerId);
+    final directory = await _repository.getDirectory(_ownerFirebaseUid(actor));
+    final ownedIds = {for (final property in directory.properties) property.id};
+    if (!ownedIds.containsAll(propertyIds)) {
+      throw const ManagerException(
+        'Nhà trọ được chọn không thuộc sở hữu của bạn.',
+      );
+    }
+    return _repository.update(
+      manager.copyWith(
+        propertyId: propertyIds.firstOrNull ?? '',
+        propertyIds: propertyIds,
+      ),
+    );
   }
 }
 
@@ -154,7 +196,34 @@ class SetManagerStatus {
     ManagerStatus status,
   ) async {
     final manager = await _owned(_repository, actor, managerId);
+    if (manager.status == ManagerStatus.pending &&
+        status == ManagerStatus.active) {
+      throw const ManagerException(
+        'Quản lý viên phải kích hoạt tài khoản bằng lời mời trước.',
+      );
+    }
     return _repository.update(manager.copyWith(status: status));
+  }
+}
+
+class UpdateOwnManagerProfile {
+  const UpdateOwnManagerProfile(this._repository);
+
+  final ManagerAssignmentRepository _repository;
+
+  Future<ManagerAssignment> call({
+    required String managerId,
+    required String fullName,
+    required String phone,
+  }) {
+    final error =
+        ManagerValidator.name(fullName) ?? ManagerValidator.phone(phone);
+    if (error != null) throw ManagerException(error);
+    return _repository.updateOwnProfile(
+      managerId: managerId,
+      fullName: fullName,
+      phone: phone,
+    );
   }
 }
 

@@ -1,4 +1,5 @@
 import '../../domain/entities/room_records.dart';
+import '../../domain/entities/room_utility_billing_config.dart';
 
 class MockRoomDataSource {
   MockRoomDataSource() {
@@ -107,6 +108,9 @@ class MockRoomDataSource {
     _properties.removeAt(index);
   }
 
+  void deleteRoom(String roomId) =>
+      _rooms.removeWhere((room) => room.id == roomId);
+
   RoomRecord addRoom({
     required String code,
     required String propertyId,
@@ -114,6 +118,9 @@ class MockRoomDataSource {
     required double areaSqm,
     required int rentVnd,
     required String type,
+    RoomStatus status = RoomStatus.vacant,
+    String note = '',
+    RoomUtilityBillingConfig utilityBilling = const RoomUtilityBillingConfig(),
   }) {
     if (!_properties.any((property) => property.id == propertyId)) {
       throw StateError('Không tìm thấy nhà trọ đã chọn.');
@@ -131,8 +138,10 @@ class MockRoomDataSource {
       areaSqm: areaSqm,
       rentVnd: rentVnd,
       type: type,
-      status: RoomStatus.vacant,
+      status: status,
+      note: note,
       photoAsset: roomPhoto,
+      utilityBilling: utilityBilling,
     );
     _rooms.add(room);
     return room;
@@ -201,8 +210,16 @@ class MockRoomDataSource {
     required int electricityKwh,
     required int waterM3,
     required String note,
+    int? initialElectricityPreviousReading,
+    int? initialWaterPreviousReading,
+    DateTime? periodStart,
+    bool recordElectricity = true,
+    bool recordWater = true,
   }) {
     _requireRoom(roomId);
+    if (electricityKwh < 0 || waterM3 < 0) {
+      throw const FormatException('Chỉ số không được âm.');
+    }
     final reading = UtilityReadingRecord(
       id: _id('reading'),
       roomId: roomId,
@@ -210,12 +227,20 @@ class MockRoomDataSource {
       electricityKwh: electricityKwh,
       waterM3: waterM3,
       note: note.trim(),
+      periodStart: periodStart,
+      electricityPreviousReading: initialElectricityPreviousReading,
+      waterPreviousReading: initialWaterPreviousReading,
     );
     _utilityReadings.add(reading);
     return reading;
   }
 
-  InvoiceRecord createInvoice(String roomId) {
+  InvoiceRecord createInvoice(
+    String roomId, {
+    String? billingPeriod,
+    DateTime? dueDate,
+    List<InvoiceChargeRecord> charges = const [],
+  }) {
     final detail = getRoomDetail(roomId);
     if (detail == null) throw StateError('Không tìm thấy phòng.');
     final contract = detail.contract;
@@ -223,14 +248,25 @@ class MockRoomDataSource {
       throw StateError('Phòng chưa có hợp đồng để tạo hóa đơn.');
     }
     final now = DateTime.now();
+    final period =
+        billingPeriod ?? '${now.month.toString().padLeft(2, '0')}/${now.year}';
+    if (_invoices.any(
+      (invoice) => invoice.roomId == roomId && invoice.billingPeriod == period,
+    )) {
+      throw StateError('Phòng đã có hóa đơn cho kỳ $period.');
+    }
+    final amount = charges.isEmpty
+        ? detail.room.rentVnd
+        : charges.fold(0, (total, charge) => total + charge.amount);
     final invoice = InvoiceRecord(
       id: _id('invoice'),
       roomId: roomId,
       contractId: contract.id,
-      amountVnd: detail.room.rentVnd,
-      billingPeriod: '${now.month.toString().padLeft(2, '0')}/${now.year}',
-      dueDate: now.add(const Duration(days: 14)),
+      amountVnd: amount,
+      billingPeriod: period,
+      dueDate: dueDate ?? now.add(const Duration(days: 14)),
       status: InvoiceStatus.unpaid,
+      charges: List.unmodifiable(charges),
     );
     _invoices.add(invoice);
     return invoice;

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -65,39 +66,83 @@ class _Body extends StatelessWidget {
   Future<void> _changeProperty(BuildContext context) async {
     final cubit = context.read<ManagerDetailCubit>();
     final manager = state.manager;
-    final picked = await showModalBottomSheet<String>(
+    final selected = Set<String>.of(manager.assignedPropertyIds);
+    final picked = await showModalBottomSheet<Set<String>>(
       context: context,
       backgroundColor: RoomPalette.of(context).surface,
       showDragHandle: true,
       builder: (context) {
         final palette = RoomPalette.of(context);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final p in state.directory.properties)
-                ListTile(
-                  title: Text(p.name, style: TextStyle(color: palette.text)),
-                  trailing: p.id == manager.propertyId
-                      ? Icon(Icons.check_rounded, color: palette.blue)
-                      : null,
-                  onTap: () => Navigator.of(context).pop(p.id),
-                ),
-            ],
+        return StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * .65,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Nhà trọ được phân công',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: palette.text,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        for (final property in state.directory.properties)
+                          CheckboxListTile(
+                            title: Text(
+                              property.name,
+                              style: TextStyle(color: palette.text),
+                            ),
+                            value: selected.contains(property.id),
+                            activeColor: palette.blue,
+                            onChanged: (value) => setSheetState(() {
+                              value == true
+                                  ? selected.add(property.id)
+                                  : selected.remove(property.id);
+                            }),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(context).pop(selected),
+                        child: const Text('Lưu phân công'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
     );
-    if (picked == null || picked == manager.propertyId || !context.mounted) {
+    if (picked == null ||
+        setEquals(picked, manager.assignedPropertyIds) ||
+        !context.mounted) {
       return;
     }
-    final name = state.directory.propertyName(picked);
+    final names = state.directory.properties
+        .where((property) => picked.contains(property.id))
+        .map((property) => property.name)
+        .join(', ');
     if (await confirmManagerAction(
       context,
-      title: 'Đổi nhà trọ được phân công',
-      message: 'Chuyển ${manager.fullName} sang quản lý $name?',
+      title: 'Cập nhật nhà trọ được phân công',
+      message: picked.isEmpty
+          ? 'Thu hồi quyền truy cập mọi nhà trọ của ${manager.fullName}?'
+          : 'Phân công ${manager.fullName} cho: $names?',
     )) {
-      cubit.changeProperty(picked);
+      cubit.setProperties(picked);
     }
   }
 
@@ -108,6 +153,8 @@ class _Body extends StatelessWidget {
     final manager = state.manager;
     final cubit = context.read<ManagerDetailCubit>();
     final suspended = manager.status == ManagerStatus.suspended;
+    final revoked = manager.status == ManagerStatus.revoked;
+    final revokedInvitation = manager.isInvitation && revoked;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
@@ -199,7 +246,7 @@ class _Body extends StatelessWidget {
                       style: TextStyle(color: palette.secondary),
                     ),
                     subtitle: Text(
-                      state.directory.propertyName(manager.propertyId),
+                      state.directory.propertyNames(manager),
                       style: TextStyle(
                         color: palette.text,
                         fontWeight: FontWeight.w700,
@@ -271,44 +318,112 @@ class _Body extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                OutlinedButton.icon(
-                  onPressed: state.busy
-                      ? null
-                      : () async {
-                          final ok = await confirmManagerAction(
-                            context,
-                            title: suspended
-                                ? 'Kích hoạt lại'
-                                : 'Tạm khóa tài khoản',
-                            message: suspended
-                                ? 'Kích hoạt lại ${manager.fullName}?'
-                                : '${manager.fullName} sẽ mất quyền truy cập '
-                                      'cho đến khi được kích hoạt lại.',
-                          );
-                          if (ok) {
-                            suspended ? cubit.activate() : cubit.suspend();
-                          }
-                        },
-                  icon: Icon(
-                    suspended
-                        ? Icons.lock_open_rounded
-                        : Icons.lock_outline_rounded,
-                  ),
-                  label: Text(
-                    suspended ? 'Kích hoạt lại' : 'Tạm khóa tài khoản',
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: suspended ? palette.green : palette.red,
-                    side: BorderSide(
-                      color: (suspended ? palette.green : palette.red)
-                          .withValues(alpha: .7),
+                if (revokedInvitation)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Text(
+                      'Lời mời đã thu hồi. Hãy tạo lời mời mới để cấp quyền truy cập.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: palette.secondary,
+                      ),
                     ),
-                    minimumSize: const Size.fromHeight(52),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
+                  )
+                else if (manager.isInvitation)
+                  OutlinedButton.icon(
+                    onPressed: state.busy
+                        ? null
+                        : () async {
+                            final ok = await confirmManagerAction(
+                              context,
+                              title: 'Thu hồi lời mời',
+                              message:
+                                  'Lời mời của ${manager.fullName} sẽ không thể kích hoạt sau khi thu hồi.',
+                            );
+                            if (ok) cubit.revoke();
+                          },
+                    icon: const Icon(Icons.person_remove_alt_1_rounded),
+                    label: const Text('Thu hồi lời mời'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.red,
+                      side: BorderSide(
+                        color: palette.red.withValues(alpha: .7),
+                      ),
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                  )
+                else if (revoked)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Text(
+                      'Quyền truy cập đã bị thu hồi. Hãy tạo lời mời mới nếu cần cấp lại quyền.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: palette.secondary,
+                      ),
+                    ),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: state.busy
+                        ? null
+                        : () async {
+                            final ok = await confirmManagerAction(
+                              context,
+                              title: suspended
+                                  ? 'Kích hoạt lại'
+                                  : 'Tạm khóa tài khoản',
+                              message: suspended
+                                  ? 'Kích hoạt lại ${manager.fullName}?'
+                                  : '${manager.fullName} sẽ mất quyền truy cập '
+                                        'cho đến khi được kích hoạt lại.',
+                            );
+                            if (ok) {
+                              suspended ? cubit.activate() : cubit.suspend();
+                            }
+                          },
+                    icon: Icon(
+                      suspended
+                          ? Icons.lock_open_rounded
+                          : Icons.lock_outline_rounded,
+                    ),
+                    label: Text(
+                      suspended ? 'Kích hoạt lại' : 'Tạm khóa tài khoản',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: suspended ? palette.green : palette.red,
+                      side: BorderSide(
+                        color: (suspended ? palette.green : palette.red)
+                            .withValues(alpha: .7),
+                      ),
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
                     ),
                   ),
-                ),
+                if (!manager.isInvitation && !revoked) ...[
+                  const SizedBox(height: 10),
+                  TextButton.icon(
+                    onPressed: state.busy
+                        ? null
+                        : () async {
+                            final ok = await confirmManagerAction(
+                              context,
+                              title: 'Thu hồi quyền truy cập',
+                              message:
+                                  'Thu hồi quyền của ${manager.fullName} trên mọi nhà trọ? Việc này chặn các nghiệp vụ Manager cho đến khi Owner kích hoạt lại.',
+                            );
+                            if (ok) cubit.revoke();
+                          },
+                    icon: const Icon(Icons.person_remove_alt_1_rounded),
+                    label: const Text('Thu hồi quyền truy cập'),
+                    style: TextButton.styleFrom(foregroundColor: palette.red),
+                  ),
+                ],
               ],
             ),
           ),

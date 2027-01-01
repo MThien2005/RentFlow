@@ -68,6 +68,15 @@ class MockServiceDataSource {
   }
 
   ServiceItem saveService(ServiceItem service) {
+    final normalizedName = service.name.trim().toLowerCase();
+    if (_services.any(
+      (item) =>
+          item.id != service.id &&
+          item.name.trim().toLowerCase() == normalizedName,
+    )) {
+      throw StateError('Tên dịch vụ này đã tồn tại.');
+    }
+
     if (service.id.isEmpty) {
       final created = ServiceItem(
         id: 'service-demo-${_nextId++}',

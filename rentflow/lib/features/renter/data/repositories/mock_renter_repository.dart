@@ -96,6 +96,11 @@ class MockRenterRepository implements RenterRepository {
     _dataSource.saveExtra(renterId, _extra(draft));
   }
 
+  @override
+  Future<String> removeOrArchiveRenter(String renterId) => Future.error(
+    const RenterException('Thao tác vòng đời chỉ khả dụng qua Backend thật.'),
+  );
+
   RenterExtraModel _extra(RenterDraft draft) => RenterExtraModel(
     fullName: draft.fullName.trim(),
     phone: draft.phone.trim(),

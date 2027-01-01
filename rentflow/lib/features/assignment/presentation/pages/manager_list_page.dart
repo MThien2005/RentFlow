@@ -204,7 +204,7 @@ class _ManagerListPageState extends State<ManagerListPage> {
                           manager.phone.isEmpty
                               ? 'Chưa có số điện thoại'
                               : manager.phone,
-                          state.directory.propertyName(manager.propertyId),
+                          state.directory.propertyNames(manager),
                         ],
                         trailing: OwnerPill(
                           label: manager.status.label,

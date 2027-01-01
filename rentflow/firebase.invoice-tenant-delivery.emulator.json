@@ -1,0 +1,24 @@
+{
+  "firestore": {
+    "rules": "firestore.invoice-tenant-delivery.proposed.rules"
+  },
+  "emulators": {
+    "hub": {
+      "port": 4420
+    },
+    "logging": {
+      "port": 4520
+    },
+    "auth": {
+      "port": 9199
+    },
+    "firestore": {
+      "port": 8189,
+      "websocketPort": 9160
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

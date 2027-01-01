@@ -18,18 +18,22 @@ class SaveRenter {
       : 'Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.';
 
   static String? validateEmail(String value) =>
-      _emailPattern.hasMatch(value.trim()) ? null : 'Email chưa hợp lệ.';
+      value.trim().isEmpty || _emailPattern.hasMatch(value.trim())
+      ? null
+      : 'Email chưa hợp lệ.';
 
   static String? validateNationalId(String value) =>
-      RegExp(r'^\d{12}$').hasMatch(value.trim())
+      value.trim().isEmpty || RegExp(r'^\d{12}$').hasMatch(value.trim())
       ? null
       : 'CCCD gồm đúng 12 chữ số.';
 
   static String? validateHometown(String value) =>
-      value.trim().length < 2 ? 'Vui lòng nhập quê quán.' : null;
+      value.trim().isNotEmpty && value.trim().length < 2
+      ? 'Quê quán cần ít nhất 2 ký tự.'
+      : null;
 
   static String? validateBirthDate(DateTime? value) {
-    if (value == null) return 'Vui lòng chọn ngày sinh.';
+    if (value == null) return null;
     if (value.isAfter(DateTime.now())) return 'Ngày sinh không hợp lệ.';
     return null;
   }

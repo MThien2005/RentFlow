@@ -28,7 +28,8 @@ final class RoomLoaded extends RoomState {
         .map((item) => item.fullName)
         .toList();
     final tenant = tenantNames.isEmpty ? null : tenantNames.first;
-    return (query.isEmpty ||
+    return !room.archived &&
+        (query.isEmpty ||
             room.code.toLowerCase().contains(query) ||
             (tenant?.toLowerCase().contains(query) ?? false)) &&
         (propertyFilter == null || room.propertyId == propertyFilter) &&
@@ -37,7 +38,9 @@ final class RoomLoaded extends RoomState {
 
   List<RoomRecord> get roomsInSelectedProperty => inventory.rooms
       .where(
-        (room) => propertyFilter == null || room.propertyId == propertyFilter,
+        (room) =>
+            !room.archived &&
+            (propertyFilter == null || room.propertyId == propertyFilter),
       )
       .toList();
 

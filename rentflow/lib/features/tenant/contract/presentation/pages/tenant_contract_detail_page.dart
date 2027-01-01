@@ -13,6 +13,7 @@ class TenantContractDetailPage extends StatelessWidget {
 
   String get _statusLabel => switch (contract.contractStatus) {
     TenantContractStatus.active => 'Đang hiệu lực',
+    TenantContractStatus.ended => 'Đã kết thúc',
   };
 
   @override
@@ -154,6 +155,66 @@ class TenantContractDetailPage extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (contract.contractStatus ==
+                                TenantContractStatus.ended &&
+                            contract.moveOutDate != null)
+                          _Section(
+                            icon: Icons.assignment_turned_in_outlined,
+                            title: 'Thanh lý và quyết toán',
+                            rows: [
+                              _Row(
+                                Icons.event_available_outlined,
+                                'Ngày chuyển đi thực tế',
+                                formatDate(contract.moveOutDate!),
+                              ),
+                              if (contract.terminationReason != null &&
+                                  contract.terminationReason!.isNotEmpty)
+                                _Row(
+                                  Icons.info_outline_rounded,
+                                  'Lý do thanh lý',
+                                  contract.terminationReason!,
+                                ),
+                              if (contract.depositReceivedAmount != null)
+                                _Row(
+                                  Icons.savings_outlined,
+                                  'Cọc thực tế đã nhận',
+                                  formatVnd(contract.depositReceivedAmount!),
+                                ),
+                              if (contract.depositDeductionAmount != null)
+                                _Row(
+                                  Icons.remove_circle_outline_rounded,
+                                  'Khoản khấu trừ',
+                                  formatVnd(contract.depositDeductionAmount!),
+                                ),
+                              if (contract.depositDeductionReason != null &&
+                                  contract.depositDeductionReason!.isNotEmpty)
+                                _Row(
+                                  Icons.notes_rounded,
+                                  'Lý do khấu trừ',
+                                  contract.depositDeductionReason!,
+                                ),
+                              if (contract.depositRefundAmount != null)
+                                _Row(
+                                  Icons.account_balance_wallet_outlined,
+                                  'Tiền hoàn trả',
+                                  formatVnd(contract.depositRefundAmount!),
+                                ),
+                              if (contract.terminatedAt != null)
+                                _Row(
+                                  Icons.schedule_rounded,
+                                  'Thời điểm xác nhận',
+                                  formatDate(contract.terminatedAt!),
+                                ),
+                            ],
+                            footer:
+                                contract.settlementNote == null ||
+                                    contract.settlementNote!.isEmpty
+                                ? null
+                                : Text(
+                                    contract.settlementNote!,
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                          ),
                         _Section(
                           icon: Icons.edit_outlined,
                           title: 'Thông tin ký kết',

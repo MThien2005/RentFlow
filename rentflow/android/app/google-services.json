@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "867280402436",
+    "project_id": "rentflow-2026",
+    "storage_bucket": "rentflow-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:867280402436:android:13b846f57311b66a015d51",
+        "android_client_info": {
+          "package_name": "com.rentflow.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwX7SB2l2wqjnrP8C9lkZ13mmjLtjbscA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

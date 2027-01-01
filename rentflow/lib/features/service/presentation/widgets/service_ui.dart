@@ -49,6 +49,8 @@ int serviceAppliedRoomCount(
   ServiceItem service,
   List<ServicePropertyOption> properties,
 ) {
+  final activeRoomCount = service.activeRoomCount;
+  if (activeRoomCount != null) return activeRoomCount;
   return switch (service.scopeType) {
     ServiceScopeType.entireSystem => properties.fold(
       0,

@@ -1,4 +1,5 @@
 import '../../../../assignment/domain/entities/manager_assignment.dart';
+import '../../../../../core/auth/operation_context.dart';
 
 /// What a signed-in Manager may reach: one assigned property and the
 /// permission groups the Owner granted.
@@ -9,15 +10,26 @@ class ManagerAccess {
   final String propertyName;
 
   String get propertyId => assignment.propertyId;
+  Set<String> get propertyIds => assignment.assignedPropertyIds;
+
+  OperationContext operationContext(String actorUid) =>
+      OperationContext.manager(actorUid: actorUid, assignment: assignment);
 
   bool can(ManagerPermission permission) =>
       assignment.can(permission, propertyId);
 
-  bool owns(String propertyId) => propertyId == this.propertyId;
+  bool canForProperty(ManagerPermission permission, String forPropertyId) =>
+      assignment.can(permission, forPropertyId);
+
+  bool get canReadRoomRecords =>
+      can(ManagerPermission.rooms) || can(ManagerPermission.utilityReadings);
+
+  bool owns(String propertyId) => propertyIds.contains(propertyId);
 
   /// Throws when the permission is missing, regardless of what the UI shows.
   void require(ManagerPermission permission) {
-    if (!can(permission)) {
+    final context = operationContext(assignment.id);
+    if (!context.canOperateOn(propertyId, permission.name)) {
       throw ManagerException(
         'Bạn chưa được cấp quyền "${permission.title}" cho nhà trọ này.',
       );
@@ -25,7 +37,7 @@ class ManagerAccess {
   }
 }
 
-enum ManagerAccessDenial { notFound, noProperty, pending, suspended }
+enum ManagerAccessDenial { notFound, noProperty, pending, suspended, revoked }
 
 sealed class ManagerAccessResult {
   const ManagerAccessResult();
@@ -47,6 +59,7 @@ final class ManagerAccessDenied extends ManagerAccessResult {
     ManagerAccessDenial.noProperty => 'Chưa có nhà trọ được giao',
     ManagerAccessDenial.pending => 'Tài khoản chưa được kích hoạt',
     ManagerAccessDenial.suspended => 'Tài khoản đã bị tạm khóa',
+    ManagerAccessDenial.revoked => 'Lời mời đã bị thu hồi',
   };
 
   String get message => switch (reason) {
@@ -58,5 +71,7 @@ final class ManagerAccessDenied extends ManagerAccessResult {
       'Chủ nhà cần kích hoạt tài khoản trước khi bạn có thể quản lý nhà trọ.',
     ManagerAccessDenial.suspended =>
       'Quyền quản lý của bạn đang bị thu hồi. Vui lòng liên hệ chủ nhà.',
+    ManagerAccessDenial.revoked =>
+      'Lời mời kích hoạt này đã bị chủ nhà thu hồi. Hãy liên hệ chủ nhà để nhận lời mời mới.',
   };
 }

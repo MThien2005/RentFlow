@@ -1,10 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/utils/vn_format.dart';
+import '../../../../auth/presentation/bloc/auth_cubit.dart';
 import '../../../dashboard/presentation/widgets/tenant_dashboard_cards.dart';
 import '../../domain/entities/tenant_maintenance.dart';
+import '../../domain/repositories/tenant_maintenance_repository.dart';
+import '../../domain/usecases/cancel_tenant_maintenance_request.dart';
 import '../widgets/maintenance_form_widgets.dart';
 import '../widgets/maintenance_status_badge.dart';
 
@@ -14,12 +18,40 @@ String _dateTime(DateTime value) =>
     '${value.minute.toString().padLeft(2, '0')}';
 
 class TenantMaintenanceDetailPage extends StatelessWidget {
-  const TenantMaintenanceDetailPage({required this.request, super.key});
+  const TenantMaintenanceDetailPage({required this.requestId, required this.cancelRequest, super.key});
 
-  final TenantMaintenanceRequest request;
+  final String requestId;
+  final CancelTenantMaintenanceRequest cancelRequest;
 
   @override
   Widget build(BuildContext context) {
+    final tenantId = context.read<AuthCubit>().currentUser!.id;
+    final repository = context.read<TenantMaintenanceRepository>();
+    return StreamBuilder<TenantMaintenanceRequest?>(
+      stream: repository.watchRequest(tenantId, requestId),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Scaffold(
+            body: Center(child: Text('Không thể tải chi tiết yêu cầu.')),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final request = snapshot.data;
+        if (request == null) {
+          return const Scaffold(
+            body: Center(child: Text('Không tìm thấy yêu cầu sửa chữa.')),
+          );
+        }
+        return _content(context, request);
+      },
+    );
+  }
+
+  Widget _content(BuildContext context, TenantMaintenanceRequest request) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Scaffold(
@@ -101,13 +133,20 @@ class TenantMaintenanceDetailPage extends StatelessWidget {
                     title: 'Thông tin yêu cầu',
                     children: [
                       _Row(label: 'Phòng', value: request.roomCode),
-                      _Row(label: 'Nhà trọ', value: request.propertyName),
+                      if (request.propertyName.isNotEmpty)
+                        _Row(label: 'Nhà trọ', value: request.propertyName),
                       _Row(label: 'Loại sự cố', value: request.issueType.label),
                       _Row(
                         label: 'Ngày gửi',
                         value: _dateTime(request.createdAt),
                       ),
                       _Row(label: 'Mô tả', value: request.description),
+                      if (request.resolutionNote != null &&
+                          request.resolutionNote!.isNotEmpty)
+                        _Row(
+                          label: 'Ghi chú xử lý',
+                          value: request.resolutionNote!,
+                        ),
                     ],
                   ),
                   if (request.imagePaths.isNotEmpty)
@@ -148,8 +187,15 @@ class TenantMaintenanceDetailPage extends StatelessWidget {
                   _Section(
                     icon: Icons.timeline_rounded,
                     title: 'Tiến độ xử lý',
-                    children: _timeline(context),
+                    children: _timeline(context, request),
                   ),
+                  if (request.canCancel) ...[
+                    const SizedBox(height: 14),
+                    _CancelMaintenanceButton(
+                      request: request,
+                      cancelRequest: cancelRequest,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -159,22 +205,28 @@ class TenantMaintenanceDetailPage extends StatelessWidget {
     );
   }
 
-  List<Widget> _timeline(BuildContext context) {
+  List<Widget> _timeline(
+    BuildContext context,
+    TenantMaintenanceRequest request,
+  ) {
     final rejected = request.status == MaintenanceStatus.rejected;
+    final cancelled = request.status == MaintenanceStatus.cancelled;
     final steps = [
       _Step(title: 'Đã gửi yêu cầu', time: request.createdAt, done: true),
       _Step(
-        title: rejected ? 'Đã từ chối' : 'Đang xử lý',
+        title: cancelled ? 'Đã hủy' : rejected ? 'Đã từ chối' : 'Đang xử lý',
         time: request.acknowledgedAt,
-        done: request.acknowledgedAt != null,
-        note: rejected
+        done: request.acknowledgedAt != null || cancelled,
+        note: cancelled
+            ? 'Người thuê đã hủy trước khi tiếp nhận.'
+            : rejected
             ? 'Yêu cầu không được tiếp nhận.'
             : request.acknowledgedAt != null
             ? 'Đã tiếp nhận và phân công kỹ thuật.'
             : 'Chờ chủ nhà tiếp nhận.',
-        current: request.status == MaintenanceStatus.processing || rejected,
+        current: request.status == MaintenanceStatus.processing || rejected || cancelled,
       ),
-      if (!rejected)
+      if (!rejected && !cancelled)
         _Step(
           title: 'Đã hoàn thành',
           time: request.completedAt,
@@ -188,6 +240,57 @@ class TenantMaintenanceDetailPage extends StatelessWidget {
       for (final step in steps) _TimelineRow(step: step),
     ];
   }
+}
+
+class _CancelMaintenanceButton extends StatefulWidget {
+  const _CancelMaintenanceButton({required this.request, required this.cancelRequest});
+  final TenantMaintenanceRequest request;
+  final CancelTenantMaintenanceRequest cancelRequest;
+
+  @override
+  State<_CancelMaintenanceButton> createState() => _CancelMaintenanceButtonState();
+}
+
+class _CancelMaintenanceButtonState extends State<_CancelMaintenanceButton> {
+  bool _busy = false;
+
+  Future<void> _cancel() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hủy yêu cầu sửa chữa?'),
+        content: const Text('Yêu cầu chỉ được hủy khi chưa được tiếp nhận. Lịch sử yêu cầu vẫn được giữ lại.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Giữ lại')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Hủy yêu cầu')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.cancelRequest(widget.request.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã hủy yêu cầu sửa chữa.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: _busy ? null : _cancel,
+    icon: _busy
+        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : const Icon(Icons.cancel_outlined),
+    label: Text(_busy ? 'Đang hủy…' : 'Hủy yêu cầu'),
+    style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+  );
 }
 
 class _Step {

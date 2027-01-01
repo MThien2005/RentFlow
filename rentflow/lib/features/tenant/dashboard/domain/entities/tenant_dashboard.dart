@@ -1,27 +1,23 @@
 class TenantProperty {
-  const TenantProperty({
-    required this.id,
-    required this.name,
-    required this.address,
-  });
+  const TenantProperty({required this.id, this.name, this.address});
 
   final String id;
-  final String name;
-  final String address;
+  final String? name;
+  final String? address;
 }
 
 class TenantRoom {
   const TenantRoom({
     required this.id,
     required this.propertyId,
-    required this.number,
-    required this.photoAsset,
+    this.number,
+    this.photoAsset,
   });
 
   final String id;
   final String propertyId;
-  final String number;
-  final String photoAsset;
+  final String? number;
+  final String? photoAsset;
 }
 
 class TenantContract {
@@ -65,11 +61,13 @@ class TenantDashboard {
     required this.contract,
     required this.invoice,
     required this.unreadNotifications,
+    this.isDemoData = false,
   });
 
   final TenantProperty property;
   final TenantRoom room;
   final TenantContract contract;
-  final TenantInvoice invoice;
+  final TenantInvoice? invoice;
   final int unreadNotifications;
+  final bool isDemoData;
 }

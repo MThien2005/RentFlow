@@ -9,8 +9,10 @@ class ResolveManagerAccess {
 
   final ManagerAssignmentRepository _repository;
 
-  Future<ManagerAccessResult> call(String managerId) async {
-    final assignment = await _repository.getManager(managerId);
+  Future<ManagerAccessResult> call(String managerId) async =>
+      resolve(await _repository.getManager(managerId));
+
+  Future<ManagerAccessResult> resolve(ManagerAssignment? assignment) async {
     if (assignment == null) {
       return const ManagerAccessDenied(ManagerAccessDenial.notFound);
     }
@@ -19,18 +21,27 @@ class ResolveManagerAccess {
         return const ManagerAccessDenied(ManagerAccessDenial.pending);
       case ManagerStatus.suspended:
         return const ManagerAccessDenied(ManagerAccessDenial.suspended);
+      case ManagerStatus.revoked:
+        return const ManagerAccessDenied(ManagerAccessDenial.revoked);
       case ManagerStatus.active:
         break;
     }
     final directory = await _repository.getDirectory(assignment.ownerId);
-    final property = directory.properties
-        .where((p) => p.id == assignment.propertyId)
-        .firstOrNull;
-    if (property == null) {
+    final assignedProperties = directory.properties
+        .where(
+          (property) => assignment.assignedPropertyIds.contains(property.id),
+        )
+        .toList(growable: false);
+    if (assignedProperties.isEmpty) {
       return const ManagerAccessDenied(ManagerAccessDenial.noProperty);
     }
     return ManagerAccessGranted(
-      ManagerAccess(assignment: assignment, propertyName: property.name),
+      ManagerAccess(
+        assignment: assignment,
+        propertyName: assignedProperties
+            .map((property) => property.name)
+            .join(', '),
+      ),
     );
   }
 }

@@ -115,7 +115,9 @@ class _ManagerRoomListPageState extends State<ManagerRoomListPage> {
               title: 'Phòng ${room.code}',
               lines: [
                 'Tầng ${room.floor} • ${room.areaSqm.toStringAsFixed(0)} m²',
-                '${formatVnd(room.rentVnd)}đ/tháng',
+                room.displayedRentVnd == null
+                    ? room.displayedRentLabel
+                    : '${room.displayedRentLabel}: ${formatVnd(room.displayedRentVnd!)}đ/tháng',
               ],
               trailing: OwnerPill(
                 label: room.status == RoomStatus.occupied

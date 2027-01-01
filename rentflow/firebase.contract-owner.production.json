@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "firestore.contract-owner.proposed.rules"
+  }
+}

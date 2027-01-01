@@ -1,0 +1,10 @@
+{
+  "project": "rentflow-2026",
+  "database": "(default)",
+  "release": "projects/rentflow-2026/releases/cloud.firestore",
+  "ruleset": "projects/rentflow-2026/rulesets/ff1438f4-1efd-46b9-9d61-cd17443abc66",
+  "sha256": "59e4b546403213cd8ed0175c709dc1af80fde8fa8de3b495959a9c550c2bcaf2",
+  "capturedAt": "2026-12-02T17:22:28.343Z",
+  "source": "Firebase Rules API; active production release",
+  "deployConfig": "firebase.contract-owner.production.json"
+}

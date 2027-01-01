@@ -91,6 +91,11 @@ class MockManagerAssignmentRepository implements ManagerAssignmentRepository {
   }
 
   @override
+  Stream<ManagerAssignment?> watchManager(String managerId) async* {
+    yield await getManager(managerId);
+  }
+
+  @override
   Future<ManagerAssignment> create(String ownerId, ManagerDraft draft) async {
     final managers = await _load(ownerId);
     final email = draft.email.trim().toLowerCase();
@@ -106,6 +111,9 @@ class MockManagerAssignmentRepository implements ManagerAssignmentRepository {
       email: draft.email.trim(),
       phone: draft.phone.trim(),
       propertyId: draft.propertyId!,
+      propertyIds: draft.propertyIds.isEmpty
+          ? {draft.propertyId!}
+          : Set.of(draft.propertyIds),
       permissions: Set.of(draft.permissions),
       status: ManagerStatus.pending,
       createdAt: DateTime.now(),
@@ -129,5 +137,24 @@ class MockManagerAssignmentRepository implements ManagerAssignmentRepository {
     }
     managers[index] = manager;
     return manager;
+  }
+
+  @override
+  Future<ManagerAssignment> updateOwnProfile({
+    required String managerId,
+    required String fullName,
+    required String phone,
+  }) async {
+    final managers = _managers ?? await _load('demo-owner');
+    final index = managers.indexWhere((manager) => manager.id == managerId);
+    if (index < 0 || managers[index].status != ManagerStatus.active) {
+      throw const ManagerException('Không tìm thấy tài khoản đang hoạt động.');
+    }
+    final updated = managers[index].copyWith(
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+    );
+    managers[index] = updated;
+    return updated;
   }
 }
